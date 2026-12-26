@@ -1,5 +1,7 @@
 package com.aadil.spool.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,7 +47,8 @@ import com.aadil.spool.ui.theme.Dimens
 fun DeleteConfirmationAlertDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    message: String = stringResource(Res.string.confirm_deletion_body),
 ) {
     AlertDialog(
         modifier = modifier
@@ -69,7 +72,7 @@ fun DeleteConfirmationAlertDialog(
         },
         title = {
             Text(
-                text = "Confirm Deletion",
+                text = stringResource(Res.string.confirm_deletion_title),
                 color = MaterialTheme.colorScheme.onSurface
             )
         },
@@ -78,7 +81,7 @@ fun DeleteConfirmationAlertDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Are you sure you want to delete this item? This action cannot be undone.",
+                    text = message,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -103,7 +106,7 @@ fun DeleteConfirmationAlertDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Delete",
+                    text = stringResource(Res.string.btn_delete),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -114,7 +117,7 @@ fun DeleteConfirmationAlertDialog(
                 onClick = onDismiss
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(Res.string.btn_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
@@ -143,26 +146,18 @@ fun InputAlertDialog(
                 shape = MaterialTheme.shapes.medium
             ),
         shape = MaterialTheme.shapes.medium,
-        icon = {
-            Icon(
-                imageVector = Icons.Outlined.Scale,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(Dimens.IconLarge)
-            )
-
-        },
-        title = {
-            Text(
-                text = "Deduct Weight",
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
         text = {
+            // Keep the heading with the fields so short landscape/IME windows can scroll it.
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall),
             ) {
+                Text(
+                    text = stringResource(Res.string.dialog_deduct_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 SpoolOutlinedTextField(
                     value = uiState.gramsUsed,
                     onValueChange = onGramsUsedValueChange,
@@ -223,7 +218,7 @@ fun InputAlertDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Deduct",
+                    text = stringResource(Res.string.dialog_deduct_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -236,7 +231,7 @@ fun InputAlertDialog(
                 }
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(Res.string.btn_cancel),
                     color = MaterialTheme.colorScheme.onBackground,
 
 

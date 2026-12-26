@@ -43,7 +43,6 @@ import com.aadil.spool.ui.screens.settings.HelpScreen
 import com.aadil.spool.feature.settings.SpoolSettingsViewModel
 import com.aadil.spool.ui.screens.splash.SplashScreen
 import com.mikepenz.aboutlibraries.ui.compose.m3.LibrariesContainer
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -68,21 +67,26 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
     val analyticsPromptDismissed by analyticsViewModel.promptDismissed.collectAsStateWithLifecycle()
 
     // Dashboard
-    val listOfSpools by dashboardViewModel.getAllSpool.collectAsStateWithLifecycle()
-    val listOfUniqueBrandStrings by dashboardViewModel.getUniqueBrand.collectAsStateWithLifecycle()
-    val listOfUniqueMaterialTypeStrings by dashboardViewModel.getUniqueMaterialType.collectAsStateWithLifecycle()
-    val listOfUniqueColorHex by dashboardViewModel.getUniqueColorHex.collectAsStateWithLifecycle()
-    val filterAppliedState by dashboardViewModel.filterAppliedState.collectAsStateWithLifecycle()
-
+    val dashboardState by dashboardViewModel.uiState.collectAsStateWithLifecycle()
 
     // Details
     val spoolDetails by spoolDetailsViewModel.spoolDetails.collectAsStateWithLifecycle()
+    val spoolDeletionCompleted by spoolDetailsViewModel.deleteCompleted.collectAsStateWithLifecycle()
+    val spoolDeletionFailed by spoolDetailsViewModel.deleteError.collectAsStateWithLifecycle()
     val printUiState by spoolDetailsViewModel.printObjectUiState.collectAsStateWithLifecycle()
-    val isPrintErrorState by spoolDetailsViewModel.isError.collectAsStateWithLifecycle()
+    val printError by spoolDetailsViewModel.isError.collectAsStateWithLifecycle()
+    val isPrintErrorState = when (printError) {
+        "INSUFFICIENT_STOCK" -> stringResource(Res.string.print_insufficient_stock)
+        "REQUIRED_FIELDS" -> stringResource(Res.string.print_required_fields)
+        "SAVE_FAILED" -> stringResource(Res.string.print_save_failed)
+        else -> null
+    }
 
 
     // Print History
     val spoolPrintUsageHistoryDetails by printHistoryViewModel.spoolPrintUsageHistoryDetails.collectAsStateWithLifecycle()
+
+    val historyDeletionFailed by printHistoryViewModel.deletionFailed.collectAsStateWithLifecycle()
 
     val inventorySession = koinInject<InventorySession>()
     val deletingOwners by inventorySession.deletingOwners.collectAsStateWithLifecycle()
@@ -134,7 +138,7 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
         }
     }
 
-    if (backStack.lastOrNull() == Routes.Dashboard && analyticsConsent.loaded &&
+    if (backStack.lastOrNull() == Routes.Dashboard && dashboardState.loaded && dashboardState.brands.isNotEmpty() && analyticsConsent.loaded &&
         analyticsConsent.available && analyticsConsent.choice == null && !analyticsPromptDismissed && !deletionPending) {
         AnalyticsConsentDialog(analyticsViewModel)
     }
@@ -154,7 +158,7 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
             entry<Routes.Splash> {
                 SplashScreen()
                 LaunchedEffect(Unit) {
-                    delay(1500L)
+                    spoolRepository.getAllSpoolsStream().first()
                     if (initialSpoolId != null && spoolRepository.getSpool(initialSpoolId).first() != null) {
                         // Cold links need a destination to return to.
                         backStack.add(Routes.Dashboard)
@@ -178,10 +182,11 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                         backStack.add(Routes.SpoolDetails(id))
                     },
                     guestInventoryCount = if (inventorySession.scope.value?.ownerId?.isNotEmpty() == true) guestCount else 0,
-                    listOfSpools = listOfSpools,
-                    listOfUniqueBrandStrings = listOfUniqueBrandStrings,
-                    listOfUniqueMaterialTypeStrings = listOfUniqueMaterialTypeStrings,
-                    listOfUniqueColorHex = listOfUniqueColorHex,
+                    listOfSpools = dashboardState.spools,
+                    listOfUniqueBrandStrings = dashboardState.brands,
+                    listOfUniqueMaterialTypeStrings = dashboardState.materials,
+                    listOfUniqueColorHex = dashboardState.colors,
+                    colorLabels = dashboardState.colorLabels,
                     onFilterStringClick = { filterString, filterType ->
                         dashboardViewModel.applyFilter(
                             filterValue = filterString,
@@ -191,7 +196,10 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     onCurrencyStringClick = { currencyCode ->
                         spoolSettingsViewModel.saveCurrency(currencyCode)
                     },
-                    selectedOption = filterAppliedState.whichFilter,
+                    filters = dashboardState.filters,
+                    isLoading = !dashboardState.loaded,
+                    sort = dashboardState.sort,
+                    onSortChange = dashboardViewModel::sortBy,
                     selectedCurrency = selectedCurrency,
                     onAccountClick = { backStack.add(Routes.Account) },
                     onPrivacyClick = { backStack.add(Routes.AnalyticsPrivacy) },
@@ -291,9 +299,13 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                 LaunchedEffect(entry.id) {
                     spoolDetailsViewModel.loadSpool(entry.id)
                     spoolDetailsViewModel.resetPrintObjectUiState()
+                    printHistoryViewModel.triggerId(entry.id)
                 }
+                LaunchedEffect(spoolDeletionCompleted) { if (spoolDeletionCompleted) safePopBackStack() }
                 SpoolDetailsScreen(
                     spoolDetails = spoolDetails,
+                    historyCount = spoolPrintUsageHistoryDetails.count { it.spoolId == entry.id },
+                    deletionFailed = spoolDeletionFailed,
                     navigateUp = {
                         safePopBackStack()
                     },
@@ -302,7 +314,6 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     },
                     onConfirmDelete = { filament ->
                         spoolDetailsViewModel.deleteSpool(filament)
-                        safePopBackStack()
                     },
                     uiState = printUiState,
                     onPrintWeightValueChange = { newGramsUsed ->
@@ -348,6 +359,8 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                 PrintHistoryScreen(
                     navigateUp = { safePopBackStack() },
                     usageLog = spoolPrintUsageHistoryDetails,
+                    deletionFailed = historyDeletionFailed,
+                    onRetryDelete = printHistoryViewModel::retryDelete,
                     onEditClick = { log ->
                         spoolDetailsViewModel.prepareEditLog(log)
                     },
@@ -427,6 +440,7 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                 val fitCheckState by fitCheckViewModel.uiState.collectAsStateWithLifecycle()
                 LaunchedEffect(key.gramsNeeded) { fitCheckViewModel.initialize(key.gramsNeeded) }
                 FitCheckScreen(
+                    selectedCurrency = selectedCurrency,
                     gramsNeededInitial = key.gramsNeeded,
                     uiState = fitCheckState,
                     onGramsChange = fitCheckViewModel::updateGrams,

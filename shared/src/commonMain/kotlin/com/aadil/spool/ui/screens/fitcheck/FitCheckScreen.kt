@@ -39,6 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.aadil.spool.utils.formatAsCurrency
+import com.aadil.spool.utils.formatToInternationalStandard
+import spool.shared.generated.resources.fit_check_remaining
 import com.aadil.spool.feature.dashboard.FitCheckResult
 import com.aadil.spool.feature.dashboard.FitCheckUiState
 import com.aadil.spool.ui.common.SpoolAppBar
@@ -61,6 +64,7 @@ import spool.shared.generated.resources.fit_check_subtitle
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FitCheckScreen(
+    selectedCurrency: String,
     gramsNeededInitial: Double = 0.0,
     uiState: FitCheckUiState,
     onGramsChange: (String) -> Unit,
@@ -144,7 +148,7 @@ fun FitCheckScreen(
                         )
                     }
                     items(fitsList) { result ->
-                        FitCheckCard(result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
+                        FitCheckCard(selectedCurrency = selectedCurrency, result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
                     }
                 }
                 if (noFits.isNotEmpty()) {
@@ -156,7 +160,7 @@ fun FitCheckScreen(
                         )
                     }
                     items(noFits.take(5)) { result ->
-                        FitCheckCard(result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
+                        FitCheckCard(selectedCurrency = selectedCurrency, result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
                     }
                 }
             }
@@ -166,6 +170,7 @@ fun FitCheckScreen(
 
 @Composable
 private fun FitCheckCard(
+    selectedCurrency: String,
     result: FitCheckResult,
     gramsText: String,
     onSpoolClick: (Int) -> Unit,
@@ -196,7 +201,7 @@ private fun FitCheckCard(
                 )
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "${result.spool.currentWeight.toInt()}g left",
+                        text = stringResource(Res.string.fit_check_remaining, result.spool.currentWeight.formatToInternationalStandard()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -213,9 +218,8 @@ private fun FitCheckCard(
             )
             if (result.spool.price > 0.0 && needed > 0.0 && result.spool.totalWeight > 0.0) {
                 val cost = (needed / result.spool.totalWeight) * result.spool.price
-                val currency = ""
                 Text(
-                    text = stringResource(Res.string.fit_check_estimated_cost, "$currency ${kotlin.math.round(cost * 100.0) / 100.0}"),
+                    text = stringResource(Res.string.fit_check_estimated_cost, cost.formatAsCurrency(currencyCode = selectedCurrency)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

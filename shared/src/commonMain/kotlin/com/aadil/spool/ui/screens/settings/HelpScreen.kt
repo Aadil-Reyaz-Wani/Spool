@@ -36,7 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,7 +114,12 @@ fun HelpScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(Dimens.PaddingMedium)
             ) {
-                SpoolLists.faqItem.forEach { faq ->
+                listOf(
+                    FAQ(stringResource(Res.string.faq_weight_question), stringResource(Res.string.faq_weight_answer)),
+                    FAQ(stringResource(Res.string.faq_currency_question), stringResource(Res.string.faq_currency_answer)),
+                    FAQ(stringResource(Res.string.faq_backup_question), stringResource(Res.string.faq_backup_answer)),
+                    FAQ(stringResource(Res.string.faq_recovery_question), stringResource(Res.string.faq_recovery_answer)),
+                ).forEach { faq ->
                     FaqItem(
                         question = faq.question, answer = faq.answer
                     )
@@ -179,7 +184,7 @@ fun SupportCard(onEmailClick: () -> Unit, onWhatsappClick: () -> Unit) {
                     onClick = onWhatsappClick,
                     modifier = Modifier.weight(1f),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF25D366)
+                    containerColor = MaterialTheme.colorScheme.primary
                 )
                 ) {
                     Icon(
@@ -199,7 +204,7 @@ fun SupportCard(onEmailClick: () -> Unit, onWhatsappClick: () -> Unit) {
 
 @Composable
 fun FaqItem(question: String, answer: String) {
-    var isExpanded by remember { mutableStateOf(false) }
+    var isExpanded by rememberSaveable { mutableStateOf(false) }
 
     val rotationAngle by animateFloatAsState(
         targetValue = if (isExpanded) 180f else 0f,
@@ -236,7 +241,7 @@ fun FaqItem(question: String, answer: String) {
                 )
                 Icon(
                     imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = "Collapse And Expand",
+                    contentDescription = stringResource(Res.string.faq_expand_collapse),
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier
                         .padding(start = Dimens.PaddingSmall)

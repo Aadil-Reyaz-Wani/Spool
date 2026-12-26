@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CurrencyExchange
@@ -46,6 +47,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -61,6 +64,9 @@ import spool.shared.generated.resources.*
 import com.aadil.spool.ui.common.GhostCard
 import com.aadil.spool.ui.common.verticalScrollbar
 import com.aadil.spool.feature.dashboard.FilterType
+import com.aadil.spool.feature.dashboard.InventoryFilters
+import com.aadil.spool.feature.dashboard.SpoolSort
+import androidx.compose.material3.FilterChip
 import com.aadil.spool.ui.screens.entry.ColorCircle
 import com.aadil.spool.ui.theme.Dimens
 
@@ -76,7 +82,11 @@ fun FilterBottomSheet(
     onFilterStringClick: (String, FilterType) -> Unit = { _, _ -> },
     onCurrencyStringClick: (String) -> Unit = { _ -> },
     selectedOption: String = "",
-    isCurrencyTab: Boolean = false
+    isCurrencyTab: Boolean = false,
+    filters: InventoryFilters = InventoryFilters(),
+    sort: SpoolSort = SpoolSort.NEWEST,
+    onSortChange: (SpoolSort) -> Unit = {},
+    colorLabels: Map<Long, String> = emptyMap(),
 ) {
     var expandBrand by rememberSaveable { mutableStateOf(false) }
     var expandMaterial by rememberSaveable { mutableStateOf(false) }
@@ -91,6 +101,7 @@ fun FilterBottomSheet(
             .fillMaxWidth()
             .padding(bottom = Dimens.PaddingMedium)
             .verticalScrollbar(scrollState)
+            .verticalScroll(scrollState)
     ) {
 
         // TOP HEADER
@@ -106,7 +117,7 @@ fun FilterBottomSheet(
             if (!isCurrencyTab) {
                 if (listOfUniqueBrandStrings.isNotEmpty() || listOfUniqueMaterialTypeStrings.isNotEmpty() || listOfUniqueColorHex.isNotEmpty()){
                     OutlinedButton(
-                        onClick = { onFilterStringClick(clearAllFilter, FilterType.ALL) },
+                        onClick = { onFilterStringClick("", FilterType.ALL) },
                         modifier = Modifier.height(Dimens.ClearAllButtonHeight),
                         shape = MaterialTheme.shapes.small,
                     ) {
@@ -146,9 +157,17 @@ fun FilterBottomSheet(
             )
             return@Column
         } else {
-            if (listOfUniqueBrandStrings.isEmpty() || listOfUniqueMaterialTypeStrings.isEmpty() || listOfUniqueColorHex.isEmpty()) {
+            Text(stringResource(Res.string.sort_label), style = MaterialTheme.typography.titleSmall)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
+                SpoolSort.entries.forEach { option ->
+                    FilterChip(selected = sort == option, onClick = { onSortChange(option) }, label = {
+                        Text(stringResource(if (option == SpoolSort.BRAND) Res.string.sort_brand else Res.string.sort_newest))
+                    })
+                }
+            }
+            if (listOfUniqueBrandStrings.isEmpty() && listOfUniqueMaterialTypeStrings.isEmpty() && listOfUniqueColorHex.isEmpty()) {
                 GhostCard(
-                    text = "Empty inventory, empty filters.",
+                    text = stringResource(Res.string.filters_empty),
                     icon = Icons.Outlined.Inventory2
                 )
                 return@Column
@@ -163,7 +182,7 @@ fun FilterBottomSheet(
                 FilterOptionArea(
                     listOfUniqueStrings = listOfUniqueBrandStrings,
                     expandOptions = expandBrand,
-                    selectedOption = selectedOption,
+                    selectedOption = filters.brand,
                     onFilterStringClick = { brand -> onFilterStringClick(brand, FilterType.BRAND) }
                 )
 
@@ -176,7 +195,7 @@ fun FilterBottomSheet(
                 FilterOptionArea(
                     listOfUniqueStrings = listOfUniqueMaterialTypeStrings,
                     expandOptions = expandMaterial,
-                    selectedOption = selectedOption,
+                    selectedOption = filters.material,
                     onFilterStringClick = { material ->
                         onFilterStringClick(
                             material,
@@ -207,16 +226,17 @@ fun FilterBottomSheet(
                             listOfUniqueColorHex,
                             key = { colorHex -> colorHex.toString() }) { colorHex ->
                             val formattedColor = colorHex.toString()
-                            val isSelected = formattedColor == selectedOption
-                            ColorCircle(
-                                colorHex = colorHex,
-                                isSelected = isSelected,
-                                onClick = { onFilterStringClick(formattedColor, FilterType.COLOR) },
-                                modifier = Modifier
-                                    .padding(horizontal = Dimens.PaddingSmall)
-                                    .animateItem()
-                                    .animateContentSize()
-                            )
+                            val isSelected = formattedColor == filters.color
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                ColorCircle(
+                                    colorHex = colorHex,
+                                    isSelected = isSelected,
+                                    onClick = { onFilterStringClick(formattedColor, FilterType.COLOR) },
+                                    modifier = Modifier.padding(horizontal = Dimens.PaddingSmall).animateItem().animateContentSize()
+                                        .semantics { contentDescription = colorLabels[colorHex].orEmpty() }
+                                )
+                                Text(colorLabels[colorHex].orEmpty(), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }

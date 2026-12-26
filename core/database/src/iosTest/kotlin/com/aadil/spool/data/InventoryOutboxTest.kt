@@ -39,6 +39,36 @@ class InventoryOutboxTest {
     }
     private fun PendingInventoryChange.value(key: String) = Json.parseToJsonElement(payload).jsonObject.getValue(key).jsonPrimitive.content
 
+    @Test fun editingPurchasePreservesHistoryAndRestockCreatesOwnedRollAtomically() = runBlocking {
+        withFile { path ->
+            val db = open(path)
+            try {
+                val dao = db.spoolDao()
+                dao.insertSpool(spool().copy(currentWeight = 500.0, dryBaselineWeight = 500.0,
+                    dryBaselineTareGrams = 140.0, lastWeighedTareGrams = 140.0))
+                val original = dao.getOwnedSpools("a").first().single()
+                assertTrue(dao.insertOwnedLogAndDeductWeight("a", log(original.id).copy(gramsUsed = 100.0, pricePerPrint = 2.0)))
+                val used = dao.ownedSpool("a", original.id)!!
+                assertEquals(400.0, used.currentWeight)
+                assertEquals(400.0, used.dryBaselineWeight)
+                val history = dao.getOwnedUsage("a", original.id).first().single()
+                val nextRoll = spool().copy(id = 0, uuid = "new-purchase", totalWeight = 1000.0,
+                    currentWeight = 1000.0, price = 30.0, dryBaselineWeight = null)
+                assertTrue(dao.updateOwnedSpoolFromDraft("a", used.copy(price = 25.0), used, nextRoll))
+                val rows = dao.getOwnedSpools("a").first()
+                assertEquals(2, rows.size)
+                assertEquals(400.0, rows.single { it.id == original.id }.currentWeight)
+                assertEquals(1000.0, rows.single { it.uuid == "new-purchase" }.currentWeight)
+                assertEquals(listOf(history), dao.getOwnedUsage("a", original.id).first())
+                val latest = dao.ownedSpool("a", original.id)!!
+                assertFalse(dao.updateOwnedSpoolFromDraft("a", latest, used, nextRoll.copy(uuid = "stale")))
+                assertEquals(2, dao.getOwnedSpools("a").first().size)
+                assertFalse(dao.updateOwnedSpoolFromDraft("b", latest, latest, nextRoll.copy(uuid = "wrong-owner")))
+                assertTrue(dao.getOwnedSpools("b").first().isEmpty())
+            } finally { db.close() }
+        }
+    }
+
     @Test fun guestEditsStayLocalUntilExplicitImportQueuesParentAndHistoryOnce() = runBlocking {
         withFile { path ->
             val db = open(path)
@@ -76,7 +106,7 @@ class InventoryOutboxTest {
                 dao.updateOwnedWeight("a", parent.id, 800.0)
                 dao.updateOwnedWeightWithTare("a", parent.id, 790.0, 140.0)
                 dao.markOwnedAsDried("a", parent.id, 780.0, 141.0, 987)
-                dao.updateOwnedSpool("a", dao.ownedSpool("a", parent.id)!!.copy(note = "Edited"), false)
+                dao.updateOwnedSpool("a", dao.ownedSpool("a", parent.id)!!.copy(note = "Edited"))
                 dao.insertOwnedSpool("b", spool("b"))
                 val changes = dao.pendingInventoryChanges("a")
                 assertEquals(5, changes.size)
@@ -120,10 +150,8 @@ class InventoryOutboxTest {
                 assertFalse(dao.insertOwnedLogAndDeductWeight("a", log(parent.id).copy(gramsUsed = 9999.0)))
                 assertEquals(beforeRejected, dao.pendingInventoryChanges("a"))
                 dao.updateOwnedLog("a", history.copy(title = "Renamed"), false)
-                dao.updateOwnedSpool("a", dao.ownedSpool("a", parent.id)!!.copy(price = 30.0), true)
-                assertEquals("0.6", dao.pendingInventoryChanges("a").last { it.entityType == "usage_log" }.value("price_per_print"))
-                dao.updateOwnedUsageCosts("a", parent.id, .04)
-                assertEquals("0.8", dao.pendingInventoryChanges("a").last().value("price_per_print"))
+                dao.updateOwnedSpool("a", dao.ownedSpool("a", parent.id)!!.copy(price = 30.0))
+                assertEquals(history.pricePerPrint, dao.ownedLog("a", history.id)!!.pricePerPrint)
                 dao.deleteOwnedLog("a", history, true)
                 assertEquals(900.0, dao.ownedSpool("a", parent.id)!!.currentWeight)
                 assertEquals("delete", dao.pendingInventoryChanges("a").last().operation)
@@ -167,7 +195,7 @@ class InventoryOutboxTest {
         }
     }
 
-    @Test fun queueFailureRollsBackInventoryBulkCostsImportAndCascadeDelete() = runBlocking {
+    @Test fun queueFailureRollsBackInventoryImportAndCascadeDelete() = runBlocking {
         withFile { path ->
             var db = open(path)
             db.spoolDao().insertSpool(spool())
@@ -185,7 +213,7 @@ class InventoryOutboxTest {
             try {
                 val dao = db.spoolDao()
                 assertFailsWith<SQLiteException> { dao.updateOwnedWeight("a", parent.id, 1.0) }
-                assertFailsWith<SQLiteException> { dao.updateOwnedSpool("a", parent.copy(price = 50.0), true) }
+                assertFailsWith<SQLiteException> { dao.updateOwnedSpool("a", parent.copy(price = 50.0)) }
                 assertFailsWith<SQLiteException> { dao.insertOwnedLogAndDeductWeight("a", log(parent.id)) }
                 assertFailsWith<SQLiteException> { dao.deleteOwnedSpool("a", parent) }
                 assertFailsWith<SQLiteException> { dao.importGuestInventory("a") }
@@ -194,7 +222,7 @@ class InventoryOutboxTest {
                 assertEquals(1, dao.guestSpoolCount().first())
                 assertEquals(before, dao.pendingInventoryChanges("a"))
             } finally { db.close() }
-            // Fail after the parent snapshot was inserted, proving the whole transaction rolls back.
+            // Import must roll back if its history queue fails. Price edits must not rewrite history.
             BundledSQLiteDriver().open(path).use {
                 it.execSQL("DROP TRIGGER reject_queue")
                 it.execSQL("CREATE TRIGGER reject_queue BEFORE INSERT ON pending_inventory_changes WHEN NEW.entity_type = 'usage_log' BEGIN SELECT RAISE(ABORT, 'History queue unavailable'); END")
@@ -202,12 +230,13 @@ class InventoryOutboxTest {
             db = open(path)
             try {
                 val dao = db.spoolDao()
-                assertFailsWith<SQLiteException> { dao.updateOwnedSpool("a", parent.copy(price = 50.0), true) }
+                dao.updateOwnedSpool("a", parent.copy(price = 50.0))
+                val afterPriceEdit = dao.pendingInventoryChanges("a")
                 assertFailsWith<SQLiteException> { dao.importGuestInventory("a") }
-                assertEquals(parent, dao.ownedSpool("a", parent.id))
+                assertEquals(parent.copy(price = 50.0), dao.ownedSpool("a", parent.id))
                 assertEquals(.2, dao.getOwnedUsage("a", parent.id).first().single().pricePerPrint)
                 assertEquals(1, dao.guestSpoolCount().first())
-                assertEquals(before, dao.pendingInventoryChanges("a"))
+                assertEquals(afterPriceEdit, dao.pendingInventoryChanges("a"))
             } finally { db.close() }
         }
     }

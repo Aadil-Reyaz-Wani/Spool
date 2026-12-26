@@ -105,20 +105,26 @@ open class SpoolEntryViewModel(
                     val edited = state.toFilament(existing)
                     val extraWeight = state.addedWeight.entryNumber() ?: 0.0
                     val extraPrice = state.addedPrice.entryNumber() ?: 0.0
-                    val updated = edited.copy(
-                        totalWeight = edited.totalWeight + extraWeight,
-                        currentWeight = edited.currentWeight + extraWeight,
-                        price = edited.price + extraPrice,
-                    )
-                    // Added filament changes the stock being measured. Its dryness and tare
-                    // cannot be inferred from measurements taken before the restock.
-                    val toSave = if (extraWeight > 0.0) updated.copy(
-                        dryBaselineWeight = null,
-                        dryBaselineTareGrams = null,
-                        lastWeighedTareGrams = null,
-                        lastDriedAt = null,
-                    ) else updated
-                    if (!spoolRepository.updateSpoolFromDraft(toSave, existing)) {
+                    // Each purchase is a physical roll, never additional stock on an existing roll.
+                    val newRoll = if (extraWeight > 0.0) {
+                        val fresh = com.aadil.spool.data.entity.Filament(
+                            brand = edited.brand, material = edited.material,
+                            colorName = edited.colorName, colorHex = edited.colorHex,
+                            totalWeight = extraWeight, currentWeight = extraWeight,
+                            price = extraPrice, tempNozzle = edited.tempNozzle,
+                            tempBed = edited.tempBed, note = "",
+                        )
+                        val uuid = savedStateHandle.get<String>("restockUuid") ?: fresh.uuid.also {
+                            savedStateHandle["restockUuid"] = it
+                        }
+                        fresh.copy(uuid = uuid)
+                    } else null
+                    val toSave = if (edited.currentWeight != existing.currentWeight ||
+                        edited.totalWeight != existing.totalWeight || edited.material != existing.material) {
+                        edited.copy(dryBaselineWeight = null, dryBaselineTareGrams = null,
+                            lastWeighedTareGrams = null, lastDriedAt = null)
+                    } else edited
+                    if (!spoolRepository.updateSpoolFromDraft(toSave, existing, newRoll)) {
                         _error.value = SpoolEntryError.CONCURRENT_UPDATE
                         return@launch
                     }

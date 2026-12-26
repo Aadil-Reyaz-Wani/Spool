@@ -348,7 +348,7 @@ class InventoryDownloaderTest {
             val current = sync.spoolByUuid(uuid)!!
             assertTrue(dao.updateOwnedSpoolFromDraft("a", current.copy(brand = "Fresh edit"), current))
             assertEquals("Fresh edit", sync.spoolByUuid(uuid)!!.brand)
-            assertEquals(setOf("spool", "usage_log"), dao.pendingInventoryChanges("a").map { it.entityType }.toSet())
+            assertEquals(setOf("spool"), dao.pendingInventoryChanges("a").map { it.entityType }.toSet())
         }
     }
 }

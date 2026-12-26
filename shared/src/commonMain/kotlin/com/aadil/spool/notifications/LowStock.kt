@@ -3,6 +3,7 @@ package com.aadil.spool.notifications
 import com.aadil.spool.core.data.repository.NotificationPreferencesRepository
 import com.aadil.spool.core.data.repository.SpoolRepository
 import com.aadil.spool.core.model.preferences.LowStockEvaluator
+import com.aadil.spool.core.model.preferences.safeReorderUrl
 import com.aadil.spool.core.model.preferences.SpoolStock
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -27,6 +28,7 @@ data class LowStockItem(
 
 /** Platform seam for displaying low-stock notifications (Android NotificationManager / iOS UNUserNotificationCenter). */
 interface NotificationPoster {
+    suspend fun canPost(): Boolean = true
     fun post(items: List<LowStockItem>, batched: Boolean, actionLabel: String)
 }
 
@@ -44,7 +46,7 @@ suspend fun runLowStockCheck(
 ) = checkMutex.withLock {
     spoolRepository.withActiveInventory inventory@ {
         val prefs = alertRepository.loadPrefs()
-        if (!prefs.enabled) return@inventory
+        if (!prefs.enabled || !poster.canPost()) return@inventory
 
         val now = Clock.System.now()
         val local = now.toLocalDateTime(TimeZone.currentSystemDefault())
@@ -93,7 +95,7 @@ suspend fun runLowStockCheck(
                     spoolId = stock.id,
                     title = getString(Res.string.low_stock_notif_title),
                     body = getString(Res.string.low_stock_notif_body, stock.label, stock.currentWeight.toInt()),
-                    reorderUrl = config?.reorderUrl?.takeIf { it.isNotBlank() },
+                    reorderUrl = safeReorderUrl(config?.reorderUrl),
                 )
             }
         }

@@ -84,6 +84,8 @@ import com.aadil.spool.utils.toReadableDate
 @Composable
 fun SpoolDetailsScreen(
     spoolDetails: Filament,
+    historyCount: Int = 0,
+    deletionFailed: Boolean = false,
     navigateUp: () -> Unit,
     onUpdateClick: (Int) -> Unit,
     onConfirmDelete: (Filament) -> Unit,
@@ -118,6 +120,8 @@ fun SpoolDetailsScreen(
     ) { paddingValues ->
 
         DetailsScreen(
+            historyCount = historyCount,
+            deletionFailed = deletionFailed,
             totalWeight = spoolDetails.totalWeight,
             currentWeight = spoolDetails.currentWeight,
             colorHex = spoolDetails.colorHex,
@@ -150,6 +154,7 @@ fun SpoolDetailsScreen(
 
         LowStockAlertSheet(
             spoolId = spoolDetails.id,
+            totalWeight = spoolDetails.totalWeight,
             showSheet = showAlertSheet,
             onDismiss = { showAlertSheet = false }
         )
@@ -158,6 +163,8 @@ fun SpoolDetailsScreen(
 
 @Composable
 fun DetailsScreen(
+    historyCount: Int = 0,
+    deletionFailed: Boolean = false,
     spoolId: Int,
     totalWeight: Double,
     currentWeight: Double,
@@ -192,6 +199,8 @@ fun DetailsScreen(
             .fillMaxSize()
             .verticalScroll(scrollState)
     ) {
+        if (deletionFailed) Text(stringResource(Res.string.spool_delete_failed),
+            modifier = Modifier.padding(Dimens.PaddingMedium), color = MaterialTheme.colorScheme.error)
         MainDetailsCard(
             totalWeight = totalWeight,
             currentWeight = currentWeight,
@@ -285,6 +294,7 @@ fun DetailsScreen(
             }
             if (showDialog) {
                 DeleteConfirmationAlertDialog(
+                    message = stringResource(Res.string.delete_spool_history_warning, historyCount),
                     onConfirmDelete = {
                         onConfirmDelete()
                         showDialog = false
@@ -662,13 +672,13 @@ fun MoistureCard(
                     else -> stringResource(Res.string.moisture_high)
                 }
                 val tagColor = when (verdict.level) {
-                    MoistureLevel.DRY -> BrandGreen
-                    MoistureLevel.LOW -> BrandOrange
+                    MoistureLevel.DRY -> MaterialTheme.colorScheme.primary
+                    MoistureLevel.LOW -> MaterialTheme.colorScheme.secondary
                     else -> MaterialTheme.colorScheme.error
                 }
                 val tagContainer = when (verdict.level) {
-                    MoistureLevel.DRY -> BrandGreenContainer
-                    MoistureLevel.LOW -> BrandOrange.copy(alpha = 0.15f)
+                    MoistureLevel.DRY -> MaterialTheme.colorScheme.primaryContainer
+                    MoistureLevel.LOW -> MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f)
                     else -> MaterialTheme.colorScheme.errorContainer
                 }
                 val statusText = when (verdict.level) {

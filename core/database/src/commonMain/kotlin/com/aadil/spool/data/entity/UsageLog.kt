@@ -34,5 +34,8 @@ data class UsageLog(
     val isFailure: Boolean,
     @ColumnInfo(name = "price_per_print", defaultValue = "0.0")
     val pricePerPrint: Double = 0.0,
-    val uuid: String = Uuid.random().toString()
+    val uuid: String = Uuid.random().toString(),
+    // Once a stock correction covers this print, changing history must not undo that reading.
+    @ColumnInfo(name = "stock_covered", defaultValue = "0")
+    val stockCovered: Boolean = false
 )

@@ -141,6 +141,11 @@ class InventoryConflictResolver(
         val logs = (live + removed).map { value ->
             json.decodeFromJsonElement(RemoteInventoryLog.serializer(), buildJsonObject {
                 value.jsonObject.forEach { (key, item) -> put(key, item) }
+                value.jsonObject["stock_covered"]?.takeIf { it != JsonNull }?.let {
+                    val flag = it.jsonPrimitive.content
+                    require(flag in listOf("true", "false", "0", "1"))
+                    put("stock_covered", flag in listOf("true", "1"))
+                }
                 val id = value.jsonObject.getValue("uuid").jsonPrimitive.content
                 put("owner_id", record.batch.ownerId); put("spool_uuid", record.batch.spoolUuid)
                 put("deleted_at", if (deleted || id !in liveIds) JsonPrimitive("local") else JsonNull)
@@ -154,5 +159,6 @@ class InventoryConflictResolver(
         put("version", 1); put("uuid", log.uuid); put("spool_uuid", log.spoolUuid)
         put("title", log.title); put("grams_used", log.gramsUsed); put("timestamp", log.timestamp)
         put("is_failure", log.isFailure); put("price_per_print", log.pricePerPrint)
+        log.stockCovered?.let { put("stock_covered", it) }
     }.toString()
 }

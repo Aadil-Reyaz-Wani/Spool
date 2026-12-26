@@ -141,7 +141,9 @@ class InventoryUploaderTest {
             remote.response = InventoryUploadReply.Applied(1)
             assertEquals(InventoryUploadResult.Applied, uploader().uploadNext(ready()))
             assertEquals(remote.requests.first().second, remote.requests.last().second)
-            assertEquals(1, dao.pendingInventoryChanges("a").size)
+            assertEquals(2, dao.pendingInventoryChanges("a").size)
+            val checkpoint = dao.pendingInventoryChanges("a").single { it.entityType == "usage_log" }
+            assertEquals("1", Json.parseToJsonElement(checkpoint.payload).jsonObject.getValue("stock_covered").jsonPrimitive.content)
             assertTrue(dao.pendingInventoryChanges("a").none { newer -> originalQueue.any { it.operationId == newer.operationId } })
             assertEquals(1L, sync.serverRevision("a", parent.uuid))
             val next = sync.prepare("a")!!

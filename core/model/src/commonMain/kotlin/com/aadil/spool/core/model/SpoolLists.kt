@@ -12,7 +12,7 @@ data class SpoolTare(
 
 fun computeRemainingWeight(grossWeight: Double, tareWeight: Double): Double? {
     val remaining = grossWeight - tareWeight
-    return remaining.takeIf { grossWeight > 0 && tareWeight >= 0 && remaining >= 0 }
+    return remaining.takeIf { grossWeight.isFinite() && tareWeight.isFinite() && grossWeight >= 0 && tareWeight >= 0 && remaining.isFinite() && remaining >= 0 }
 }
 
 fun isWeighInSuspicious(storedRemaining: Double, enteredRemaining: Double?, marginGrams: Double = 100.0): Boolean =
@@ -63,11 +63,14 @@ fun moistureVerdict(
     checkTareGrams: Double?,
 ): MoistureVerdict {
     val spec = materialMoisture(material)
-    if (dryBaselineWeight == null) {
+    val tareMismatch = dryBaselineTareGrams != null && checkTareGrams != null &&
+        kotlin.math.abs(dryBaselineTareGrams - checkTareGrams) > 0.01
+    if (dryBaselineWeight == null || !dryBaselineWeight.isFinite() || !currentWeight.isFinite() ||
+        dryBaselineTareGrams == null || checkTareGrams == null || tareMismatch) {
         return MoistureVerdict(
             level = MoistureLevel.UNKNOWN,
             absorbedGrams = 0.0,
-            tareMismatch = false,
+            tareMismatch = tareMismatch,
             dryTempC = spec.dryTempC,
             dryHours = spec.dryHours
         )
@@ -78,8 +81,6 @@ fun moistureVerdict(
         absorbedGrams < spec.lowBelowGrams -> MoistureLevel.LOW
         else -> MoistureLevel.HIGH
     }
-    val tareMismatch = dryBaselineTareGrams != null && checkTareGrams != null &&
-        kotlin.math.abs(dryBaselineTareGrams - checkTareGrams) > 0.01
     return MoistureVerdict(
         level = level,
         absorbedGrams = absorbedGrams,
@@ -125,18 +126,4 @@ object SpoolLists {
         "AUD", // Australian Dollar
     )
 
-    val faqItem = listOf(
-        FAQ(
-            question = "How do I update the remaining filament?",
-            answer = "From the dashboard, tap a spool to open its Details screen. Scroll to the bottom and tap the 'Update' button to open the Edit screen, where you can adjust its properties."
-        ),
-        FAQ(
-            question = "Where can I change the currency?",
-            answer = "Tap the gear icon on the main dashboard to open the settings menu and select your local currency from the supported list."
-        ),
-        FAQ(
-            question = "Is my data backed up to the cloud?",
-            answer = "Spool is an offline-first tracker. Your data is currently stored securely on your local device for maximum speed, with optional cloud backups planned for a future update."
-        ),
-    )
 }

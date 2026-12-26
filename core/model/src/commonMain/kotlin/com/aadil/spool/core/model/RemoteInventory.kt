@@ -37,6 +37,7 @@ data class RemoteInventoryLog(
     val timestamp: Long,
     @SerialName("is_failure") val isFailure: Boolean,
     @SerialName("price_per_print") val pricePerPrint: Double,
+    @SerialName("stock_covered") val stockCovered: Boolean? = null,
 )
 
 @Serializable

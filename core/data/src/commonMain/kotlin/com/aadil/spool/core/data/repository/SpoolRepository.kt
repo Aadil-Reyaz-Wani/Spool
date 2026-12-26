@@ -19,8 +19,7 @@ interface SpoolRepository {
 
     suspend fun insertSpool(filament: Filament)
     suspend fun updateSpool(filament: Filament)
-    suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament): Boolean
-    suspend fun updateSpoolAndUsageCosts(filament: Filament)
+    suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament, newRoll: Filament? = null): Boolean
     suspend fun deleteSpool(filament: Filament)
 
     suspend fun getCurrentWeight(id: Int): Double
@@ -62,7 +61,6 @@ interface SpoolRepository {
     fun getSpoolUsageStream(spoolId: Int): Flow<List<UsageLog>> = getSpoolUsage(spoolId)
 
     fun getUsageLogById(id: Int): Flow<UsageLog?>
-    suspend fun updateAllUsageCosts(spoolId: Int, pricePerGram: Double)
     suspend fun getCurrentLogWeight(id: Int): Double
     suspend fun deleteLogAndRestoreCurrentWeight(usageLog: UsageLog)
     suspend fun editLogAndRestoreCurrentWeight(usageLog: UsageLog): Boolean
@@ -96,9 +94,12 @@ class DefaultSpoolRepository(
             analytics?.record(UsageEvent.SpoolCreated)
         }
     }
-    override suspend fun updateSpool(filament: Filament) = write { spoolDao.updateOwnedSpool(ownerId, filament, false) }
-    override suspend fun updateSpoolAndUsageCosts(filament: Filament) = write { spoolDao.updateOwnedSpool(ownerId, filament, true) }
-    override suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament): Boolean = active(false) { spoolDao.updateOwnedSpoolFromDraft(ownerId, filament, expected) }
+    override suspend fun updateSpool(filament: Filament) = write { spoolDao.updateOwnedSpool(ownerId, filament) }
+    override suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament, newRoll: Filament?): Boolean = active(false) {
+        spoolDao.updateOwnedSpoolFromDraft(ownerId, filament, expected, newRoll).also { applied ->
+            if (applied && newRoll != null) analytics?.record(UsageEvent.SpoolCreated)
+        }
+    }
     override suspend fun deleteSpool(filament: Filament) = write { spoolDao.deleteOwnedSpool(ownerId, filament) }
     override suspend fun getCurrentWeight(id: Int): Double = active(0.0) { spoolDao.ownedSpool(ownerId, id)?.currentWeight ?: 0.0 }
     override suspend fun updateCurrentWeight(id: Int, currentWeight: Double) = write { spoolDao.updateOwnedWeight(ownerId, id, currentWeight) }
@@ -121,7 +122,6 @@ class DefaultSpoolRepository(
     override suspend fun updateUsageLog(log: UsageLog) = write { spoolDao.updateOwnedLog(ownerId, log, false); Unit }
     override fun getSpoolUsage(spoolId: Int): Flow<List<UsageLog>> = visible(spoolDao.getOwnedUsage(ownerId, spoolId), emptyList())
     override fun getUsageLogById(id: Int): Flow<UsageLog?> = visible(spoolDao.getOwnedLog(ownerId, id), null)
-    override suspend fun updateAllUsageCosts(spoolId: Int, pricePerGram: Double) = write { spoolDao.updateOwnedUsageCosts(ownerId, spoolId, pricePerGram) }
     override suspend fun getCurrentLogWeight(id: Int): Double = active(0.0) { spoolDao.ownedLog(ownerId, id)?.gramsUsed ?: 0.0 }
     override suspend fun deleteLogAndRestoreCurrentWeight(usageLog: UsageLog) = write { spoolDao.deleteOwnedLog(ownerId, usageLog, true) }
     override suspend fun editLogAndRestoreCurrentWeight(usageLog: UsageLog): Boolean = active(false) { spoolDao.updateOwnedLog(ownerId, usageLog, true) }

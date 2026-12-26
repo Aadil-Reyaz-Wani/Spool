@@ -16,9 +16,7 @@ internal fun SpoolEntryUiState.validationError(isEdit: Boolean): SpoolEntryError
     if (isEdit) {
         val extraWeight = addedWeight.optionalNumber()
         val extraPrice = addedPrice.optionalNumber()
-        if (extraWeight == null || extraWeight < 0.0 || extraPrice == null || extraPrice < 0.0 ||
-            !(total + extraWeight).isFinite() || !(remaining + extraWeight).isFinite() ||
-            !(cost + extraPrice).isFinite()
+        if (extraWeight == null || extraWeight < 0.0 || extraPrice == null || extraPrice < 0.0 || (extraWeight == 0.0 && extraPrice > 0.0)
         ) return SpoolEntryError.INVALID_RESTOCK
     }
     return null

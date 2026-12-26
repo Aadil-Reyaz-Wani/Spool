@@ -31,14 +31,14 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
 
 internal val inventoryOutboxCallback = object : RoomDatabase.Callback() {
     override fun onCreate(connection: SQLiteConnection) {
-        installInventoryOutbox(connection)
-        installInventoryRecovery(connection)
+        installInventoryOutbox(connection, checkpoints = true)
+        installInventoryRecovery(connection, checkpoints = true)
         installInventoryRecoveryRemovals(connection)
     }
 }
 
 /** Triggers run in the writer's transaction, including bulk updates and foreign-key cascades. */
-internal fun installInventoryOutbox(connection: SQLiteConnection) {
+internal fun installInventoryOutbox(connection: SQLiteConnection, checkpoints: Boolean = false) {
     connection.execSQL("CREATE TABLE IF NOT EXISTS inventory_remote_apply (owner_id TEXT NOT NULL PRIMARY KEY)")
     fun trigger(name: String, event: String, table: String, condition: String, body: String) {
         val owner = when (table) {
@@ -50,20 +50,20 @@ internal fun installInventoryOutbox(connection: SQLiteConnection) {
     for (event in listOf("INSERT", "UPDATE")) {
         val importedHistory = if (event == "UPDATE") {
             // Queue the parent first when explicit import claims its existing history.
-            enqueue("NEW.owner_id", "usage_log", "l.uuid", "NEW.uuid", "upsert", logPayload("l", "NEW.uuid"),
+            enqueue("NEW.owner_id", "usage_log", "l.uuid", "NEW.uuid", "upsert", logPayload("l", "NEW.uuid", checkpoints),
                 "FROM usage_log l WHERE l.spoolId = NEW.id AND OLD.owner_id = ''")
         } else ""
         trigger("outbox_spool_${event.lowercase()}", "AFTER $event", "filaments", "NEW.owner_id != ''",
             enqueue("NEW.owner_id", "spool", "NEW.uuid", "NEW.uuid", "upsert", spoolPayload("NEW")) + importedHistory)
         trigger("outbox_log_${event.lowercase()}", "AFTER $event", "usage_log", "EXISTS (SELECT 1 FROM filaments WHERE id = NEW.spoolId AND owner_id != '')",
-            enqueue("f.owner_id", "usage_log", "NEW.uuid", "f.uuid", "upsert", logPayload("NEW", "f.uuid"), "FROM filaments f WHERE f.id = NEW.spoolId"))
+            enqueue("f.owner_id", "usage_log", "NEW.uuid", "f.uuid", "upsert", logPayload("NEW", "f.uuid", checkpoints), "FROM filaments f WHERE f.id = NEW.spoolId"))
     }
     // Capture child snapshots before CASCADE removes them and their owner/parent lookup disappears.
     trigger("outbox_spool_delete", "BEFORE DELETE", "filaments", "OLD.owner_id != ''",
-        enqueue("OLD.owner_id", "usage_log", "l.uuid", "OLD.uuid", "delete", logPayload("l", "OLD.uuid"), "FROM usage_log l WHERE l.spoolId = OLD.id") +
+        enqueue("OLD.owner_id", "usage_log", "l.uuid", "OLD.uuid", "delete", logPayload("l", "OLD.uuid", checkpoints), "FROM usage_log l WHERE l.spoolId = OLD.id") +
             enqueue("OLD.owner_id", "spool", "OLD.uuid", "OLD.uuid", "delete", spoolPayload("OLD")))
     trigger("outbox_log_delete", "AFTER DELETE", "usage_log", "EXISTS (SELECT 1 FROM filaments WHERE id = OLD.spoolId AND owner_id != '')",
-        enqueue("f.owner_id", "usage_log", "OLD.uuid", "f.uuid", "delete", logPayload("OLD", "f.uuid"), "FROM filaments f WHERE f.id = OLD.spoolId"))
+        enqueue("f.owner_id", "usage_log", "OLD.uuid", "f.uuid", "delete", logPayload("OLD", "f.uuid", checkpoints), "FROM filaments f WHERE f.id = OLD.spoolId"))
 }
 
 private fun enqueue(owner: String, type: String, uuid: String, spoolUuid: String, operation: String, payload: String, source: String = ""): String = """
@@ -79,9 +79,9 @@ internal fun spoolPayload(row: String): String = jsonPayload(row, listOf(
     "dry_baseline_tare_grams", "last_weighed_tare_grams", "last_dried_at",
 ))
 
-private fun logPayload(row: String, spoolUuid: String): String = jsonPayload(row, listOf(
+private fun logPayload(row: String, spoolUuid: String, checkpoints: Boolean = false): String = jsonPayload(row, listOf(
     "uuid", "title", "grams_used", "timestamp", "is_failure", "price_per_print",
-), ", 'spool_uuid', $spoolUuid")
+) + (if (checkpoints) listOf("stock_covered") else emptyList()), ", 'spool_uuid', $spoolUuid")
 
 private fun jsonPayload(row: String, columns: List<String>, extra: String = ""): String =
     "json_object('version', 1, " + columns.joinToString { "'$it', $row.$it" } + extra + ")"

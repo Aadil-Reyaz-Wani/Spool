@@ -272,7 +272,8 @@ interface InventorySyncDao {
                     val previous = logByUuid(log.uuid)
                     require(previous == null || previous.spoolId == id)
                     val local = UsageLog(previous?.id ?: 0, id, log.title, log.gramsUsed, log.timestamp,
-                        log.isFailure, log.pricePerPrint, log.uuid)
+                        log.isFailure, log.pricePerPrint, log.uuid,
+                        log.stockCovered ?: (previous?.stockCovered == true || remote.lastWeighedTareGrams != null || remote.lastDriedAt != null))
                     if (previous == null) insertRemoteLog(local) else updateRemoteLog(local)
                 }
             }
@@ -284,12 +285,12 @@ interface InventorySyncDao {
     fun observeConflicts(ownerId: String): Flow<List<InventoryUploadBatch>>
 
     @Query("""SELECT json_group_array(json_object('version',1,'uuid',l.uuid,'spool_uuid',f.uuid,
-        'title',l.title,'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print))
+        'title',l.title,'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print,'stock_covered',json(CASE WHEN l.stock_covered THEN 'true' ELSE 'false' END)))
         FROM usage_log l JOIN filaments f ON f.id=l.spoolId WHERE f.owner_id=:ownerId AND f.uuid=:uuid ORDER BY l.id""")
     suspend fun currentHistorySnapshots(ownerId: String, uuid: String): String
 
     @Query("""SELECT json_object('version',1,'uuid',l.uuid,'spool_uuid',f.uuid,'title',l.title,
-        'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print)
+        'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print,'stock_covered',json(CASE WHEN l.stock_covered THEN 'true' ELSE 'false' END))
         FROM usage_log l JOIN filaments f ON f.id=l.spoolId WHERE f.owner_id=:ownerId AND l.uuid=:uuid""")
     suspend fun currentLogSnapshot(ownerId: String, uuid: String): String?
 
