@@ -60,7 +60,8 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
                 dryBaselineTareGrams = s.dryBaselineTareGrams, lastWeighedTareGrams = s.lastWeighedTareGrams,
                 lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId)
             val logs = snapshot.logs.map { UsageLog(spoolId = 0, title = it.title, gramsUsed = it.gramsUsed,
-                timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint) }
+                timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint,
+                stockCovered = it.stockCovered ?: (s.lastWeighedTareGrams != null || s.lastDriedAt != null)) }
             if (dao.restore(preview.source, spool, logs) != null) InventoryRecoveryResult.Restored else InventoryRecoveryResult.Changed
         } }
     } catch (cancelled: CancellationException) { throw cancelled }
@@ -101,6 +102,11 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
             val row = raw.jsonObject
             json.decodeFromJsonElement(RemoteInventoryLog.serializer(), buildJsonObject {
                 row.forEach { (key, value) -> put(key, value) }
+                row["stock_covered"]?.takeIf { it != JsonNull }?.let {
+                    val flag = it.jsonPrimitive.content
+                    require(flag in listOf("true", "false", "0", "1"))
+                    put("stock_covered", flag in listOf("true", "1"))
+                }
                 if ("owner_id" !in row) put("owner_id", source.ownerId)
                 if ("deleted_at" !in row) put("deleted_at", JsonNull)
                 val flag = row.getValue("is_failure").jsonPrimitive.content

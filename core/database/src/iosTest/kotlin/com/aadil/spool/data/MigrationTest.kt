@@ -36,7 +36,7 @@ class MigrationTest {
     private val driver = BundledSQLiteDriver()
 
     @Test fun everySupportedVersionPreservesInventoryAndReopenKeepsIdentities() = runBlocking {
-        for (version in 10..22) withDatabaseFile { path ->
+        for (version in 10..23) withDatabaseFile { path ->
             createLegacy(path, version, populated = true)
             val before = snapshot(path, version)
             val database = open(path)
@@ -65,7 +65,7 @@ class MigrationTest {
             }
             assertEquals(before, snapshot(path, version), "All pre-existing fields from version $version")
             driver.open(path).use {
-                assertEquals(listOf(listOf("23")), it.rows("PRAGMA user_version"))
+                assertEquals(listOf(listOf("24")), it.rows("PRAGMA user_version"))
                 assertTrue(it.rows("PRAGMA foreign_key_check").isEmpty())
                 assertEquals(listOf(listOf("ok")), it.rows("PRAGMA integrity_check"))
             }
@@ -215,8 +215,8 @@ class MigrationTest {
             val db = open(path)
             val queued = try {
                 val changes = db.spoolDao().pendingInventoryChanges("account-a")
-                assertEquals(3, changes.size)
-                assertEquals(listOf("spool", "usage_log", "usage_log"), changes.map { it.entityType })
+                assertEquals(5, changes.size)
+                assertEquals(listOf("spool", "usage_log", "usage_log", "usage_log", "usage_log"), changes.map { it.entityType })
                 assertTrue(changes.all { it.operation == "upsert" })
                 assertTrue(db.spoolDao().pendingInventoryChanges("").isEmpty())
                 changes
@@ -228,7 +228,7 @@ class MigrationTest {
         }
     }
 
-    @Test fun version18PendingOperationsSurviveUpgradeWithoutRequeueingOrChangingIds() = runBlocking {
+    @Test fun version18PendingOperationsKeepBytesAndIdsBeforeCheckpointMetadataIsQueued() = runBlocking {
         withDatabaseFile { path ->
             createLegacy(path, 18, populated = true)
             driver.open(path).use { it.execSQL("UPDATE filaments SET owner_id = 'account-a' WHERE id = 7") }
@@ -236,11 +236,11 @@ class MigrationTest {
             val db = open(path)
             try {
                 val pending = db.spoolDao().pendingInventoryChanges("account-a")
-                assertEquals(3, pending.size)
+                assertEquals(5, pending.size)
                 assertTrue(pending.all { it.acknowledgedAt == null })
                 assertNull(db.inventorySyncDao().serverRevision("account-a", pending.first().spoolUuid))
             } finally { db.close() }
-            assertEquals(before, snapshot(path, 18), "Inventory, UUIDs and all existing operation IDs/snapshots are preserved")
+            assertCheckpointMigrationPreserves(before, snapshot(path, 18))
             driver.open(path).use {
                 assertEquals(listOf(listOf("900")), it.rows("SELECT seq FROM sqlite_sequence WHERE name = 'filaments'"))
                 assertEquals(listOf(listOf("1200")), it.rows("SELECT seq FROM sqlite_sequence WHERE name = 'usage_log'"))
@@ -261,12 +261,12 @@ class MigrationTest {
             val before = snapshot(path, 19)
             val db = open(path)
             try {
-                assertEquals(3, db.spoolDao().pendingInventoryChanges("account-a").size)
+                assertEquals(5, db.spoolDao().pendingInventoryChanges("account-a").size)
                 val spool = db.spoolDao().getAllSpools().first().single { it.id == 7 }
                 assertEquals(9L, db.inventorySyncDao().serverRevision("account-a", spool.uuid))
                 assertEquals("saved-batch", db.inventorySyncDao().batch("account-a", spool.uuid)?.batchId)
             } finally { db.close() }
-            assertEquals(before, snapshot(path, 19))
+            assertCheckpointMigrationPreserves(before, snapshot(path, 19))
         }
     }
 
@@ -286,7 +286,7 @@ class MigrationTest {
                 assertEquals(1, db.inventorySyncDao().conflictCount("account-a"))
                 assertTrue(db.inventorySyncDao().resolutions("account-a").isEmpty())
             } finally { db.close() }
-            assertEquals(before, snapshot(path, 20))
+            assertCheckpointMigrationPreserves(before, snapshot(path, 20))
         }
     }
 
@@ -356,6 +356,19 @@ class MigrationTest {
         name = path,
         factory = { SpoolDatabaseConstructor.initialize() },
     ))
+
+    private fun assertCheckpointMigrationPreserves(before: Map<String, List<List<String?>>>, after: Map<String, List<List<String?>>>) {
+        for ((table, rows) in before) {
+            if (table == "pending_inventory_changes") {
+                val current = after.getValue(table)
+                assertEquals(rows, current.take(rows.size), "Existing operation IDs and bytes stay unchanged")
+                val added = current.drop(rows.size)
+                assertEquals(2, added.size, "Only the two owned history checkpoints are queued")
+                assertTrue(added.all { it[2] == "account-a" && it[3] == "usage_log" &&
+                    Json.parseToJsonElement(it[7]!!).jsonObject.getValue("stock_covered").jsonPrimitive.content == "1" })
+            } else assertEquals(rows, after[table], table)
+        }
+    }
 
     private fun schema(version: Int): JsonObject {
         val directory = checkNotNull(getenv("SPOOL_SCHEMA_DIR")?.toKString()) { "Run via :core:database:iosSimulatorArm64Test" }

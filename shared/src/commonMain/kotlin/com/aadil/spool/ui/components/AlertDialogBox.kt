@@ -1,5 +1,7 @@
 package com.aadil.spool.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,26 +146,18 @@ fun InputAlertDialog(
                 shape = MaterialTheme.shapes.medium
             ),
         shape = MaterialTheme.shapes.medium,
-        icon = {
-            Icon(
-                imageVector = Icons.Outlined.Scale,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(Dimens.IconLarge)
-            )
-
-        },
-        title = {
-            Text(
-                text = "Deduct Weight",
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
         text = {
+            // Keep the heading with the fields so short landscape/IME windows can scroll it.
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
+                verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall),
             ) {
+                Text(
+                    text = stringResource(Res.string.dialog_deduct_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
                 SpoolOutlinedTextField(
                     value = uiState.gramsUsed,
                     onValueChange = onGramsUsedValueChange,
@@ -224,7 +218,7 @@ fun InputAlertDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Deduct",
+                    text = stringResource(Res.string.dialog_deduct_title),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )

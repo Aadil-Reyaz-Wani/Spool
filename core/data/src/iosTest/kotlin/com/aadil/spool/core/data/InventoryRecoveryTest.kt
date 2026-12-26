@@ -97,7 +97,7 @@ class InventoryRecoveryTest {
                 s.dryBaselineWeight, s.dryBaselineTareGrams, s.lastWeighedTareGrams, s.lastDriedAt, restored.uuid, "a") }, restored)
             val log = sync.logsForSpool(restored.id).single()
             assertNotEquals(logUuid, log.uuid)
-            assertEquals(UsageLog(log.id, restored.id, "Print", 100.0, 234, true, 2.0, log.uuid), log)
+            assertEquals(UsageLog(log.id, restored.id, "Print", 100.0, 234, true, 2.0, log.uuid, stockCovered = true), log)
             assertEquals(4, db.spoolDao().pendingInventoryChanges("a").size)
             assertNull(sync.spoolByUuid(uuid))
             assertEquals(p.source.snapshot, recovery.source("a", sourceId)!!.snapshot)
@@ -392,6 +392,27 @@ class InventoryRecoveryTest {
             assertNull(sync.spoolByUuid(uuid)); assertNull(sync.logByUuid(logUuid))
             assertEquals(count + 2, db.spoolDao().pendingInventoryChanges("a").size)
             assertNull(recovery.source("a", sourceId)); assertTrue(recovery.isRemoved("a", sourceId))
+        }
+    }
+
+    @Test fun restoreRetainsCoveredAndUncoveredPrintsUnderNewIdentities() = runBlocking {
+        fixture {
+            val original = snapshot()
+            val covered = original.logs.single().copy(stockCovered = true)
+            val later = covered.copy(uuid = "20000000-0000-4000-8000-000000000099", title = "Later", stockCovered = false)
+            sync.applyRemoteSnapshot("a", original.copy(logs = listOf(covered, later)))
+            sync.deleteRemoteSpool("a", uuid)
+            val saved = preview()
+            assertEquals(setOf(true, false), saved.version.logs.map { it.stockCovered }.toSet())
+            assertEquals(InventoryRecoveryResult.Restored, repository().restore(ready(), saved))
+            val parent = db.spoolDao().getOwnedSpools("a").first().single()
+            val logs = sync.logsForSpool(parent.id)
+            assertTrue(logs.single { it.title == "Print" }.stockCovered)
+            assertFalse(logs.single { it.title == "Later" }.stockCovered)
+            db.spoolDao().deleteOwnedLog("a", logs.single { it.stockCovered }, true)
+            assertEquals(900.0, db.spoolDao().getCurrentWeight(parent.id))
+            db.spoolDao().deleteOwnedLog("a", logs.single { !it.stockCovered }, true)
+            assertEquals(1000.0, db.spoolDao().getCurrentWeight(parent.id))
         }
     }
 

@@ -25,7 +25,7 @@ interface SpoolDao {
         val spool = ownedSpool(ownerId, log.spoolId) ?: return false
         val remaining = spool.currentWeight - log.gramsUsed
         if (remaining < 0) return false
-        insertUsageLog(log)
+        insertUsageLog(log.copy(stockCovered = false))
         deductUsageWeight(spool.id, log.gramsUsed)
         return true
     }
@@ -53,13 +53,31 @@ interface SpoolDao {
     suspend fun deductUsageWeight(id: Int, grams: Double)
 
     @Query("UPDATE filaments SET current_weight = :currentWeight, dry_baseline_weight = NULL, dry_baseline_tare_grams = NULL, last_dried_at = NULL WHERE id = :id")
-    suspend fun updateCurrentWeight(id: Int, currentWeight: Double)
+    suspend fun setUpdateCurrentWeight(id: Int, currentWeight: Double)
+
+    @Transaction
+    suspend fun updateCurrentWeight(id: Int, currentWeight: Double) {
+        setUpdateCurrentWeight(id, currentWeight)
+        coverHistory(id)
+    }
 
     @Query("UPDATE filaments SET current_weight = :currentWeight, last_weighed_tare_grams = :tareGrams WHERE id = :id")
-    suspend fun updateCurrentWeightWithTare(id: Int, currentWeight: Double, tareGrams: Double)
+    suspend fun setUpdateCurrentWeightWithTare(id: Int, currentWeight: Double, tareGrams: Double)
+
+    @Transaction
+    suspend fun updateCurrentWeightWithTare(id: Int, currentWeight: Double, tareGrams: Double) {
+        setUpdateCurrentWeightWithTare(id, currentWeight, tareGrams)
+        coverHistory(id)
+    }
 
     @Query("UPDATE filaments SET current_weight = :baselineWeight, last_weighed_tare_grams = :tareGrams, dry_baseline_weight = :baselineWeight, dry_baseline_tare_grams = :tareGrams, last_dried_at = :driedAt WHERE id = :id")
-    suspend fun markAsDried(id: Int, baselineWeight: Double, tareGrams: Double, driedAt: Long)
+    suspend fun setMarkAsDried(id: Int, baselineWeight: Double, tareGrams: Double, driedAt: Long)
+
+    @Transaction
+    suspend fun markAsDried(id: Int, baselineWeight: Double, tareGrams: Double, driedAt: Long) {
+        setMarkAsDried(id, baselineWeight, tareGrams, driedAt)
+        coverHistory(id)
+    }
 
     @Query("SELECT DISTINCT brand FROM filaments")
     fun getUniqueBrand(): Flow<List<String>>
@@ -101,24 +119,33 @@ interface SpoolDao {
 
     @Transaction
     suspend fun deleteLogAndRestoreCurrentWeight(usageLog: UsageLog) {
-        val currentWeight = getCurrentWeight(usageLog.spoolId)
-        val restoredCurrentWeight = currentWeight + usageLog.gramsUsed
-        updateCurrentWeight(usageLog.spoolId, restoredCurrentWeight)
-        deleteUsageLog(usageLog)
+        val stored = getUsageLogById(usageLog.id).first() ?: return
+        if (stored.uuid != usageLog.uuid || stored.spoolId != usageLog.spoolId) return
+        if (!stored.stockCovered) adjustHistoryWeight(stored.spoolId, -stored.gramsUsed)
+        deleteUsageLog(stored)
     }
 
     @Transaction
     suspend fun editLogAndRestoreCurrentWeight(usageLog: UsageLog): Boolean {
-        val currentSpoolWeight = getCurrentWeight(usageLog.spoolId)
-        val oldLog = getUsageLogById(usageLog.id).first() ?: return false
-        val oldWeight = oldLog.gramsUsed
-        val restoredCurrentSpoolWeight = currentSpoolWeight + oldWeight
-        val finalSpoolWeight = restoredCurrentSpoolWeight - usageLog.gramsUsed
-        if (finalSpoolWeight < 0) return false
-        updateCurrentWeight(usageLog.spoolId, finalSpoolWeight)
-        updateUsageLog(usageLog)
+        val stored = getUsageLogById(usageLog.id).first() ?: return false
+        if (stored.uuid != usageLog.uuid || stored.spoolId != usageLog.spoolId ||
+            !usageLog.gramsUsed.isFinite() || usageLog.gramsUsed <= 0) return false
+        val delta = usageLog.gramsUsed - stored.gramsUsed
+        if (!stored.stockCovered && delta != 0.0) {
+            val remaining = getCurrentWeight(stored.spoolId) - delta
+            if (!remaining.isFinite() || remaining < 0) return false
+            adjustHistoryWeight(stored.spoolId, delta)
+        }
+        // An editor opened before a weigh-in cannot clear the new checkpoint.
+        updateUsageLog(usageLog.copy(stockCovered = stored.stockCovered))
         return true
     }
+
+    @Query("UPDATE filaments SET current_weight = current_weight - :delta, dry_baseline_weight = CASE WHEN dry_baseline_weight IS NULL THEN NULL ELSE MAX(0, dry_baseline_weight - :delta) END WHERE id = :id")
+    suspend fun adjustHistoryWeight(id: Int, delta: Double)
+
+    @Query("UPDATE usage_log SET stock_covered = 1 WHERE spoolId = :id AND stock_covered = 0")
+    suspend fun coverHistory(id: Int)
 
     // Ownership is inherited by usage history through its spool foreign key.
     @Query("SELECT * FROM filaments WHERE owner_id = :ownerId ORDER BY timestamp DESC")
@@ -163,6 +190,7 @@ interface SpoolDao {
         val stored = ownedSpool(ownerId, filament.id) ?: return
         if (filament.ownerId != ownerId || stored.uuid != filament.uuid) return
         updateSpool(filament)
+        if (filament.currentWeight != stored.currentWeight) coverHistory(stored.id)
     }
 
     @Transaction
@@ -171,6 +199,7 @@ interface SpoolDao {
         if (stored != expected || filament.ownerId != ownerId || filament.uuid != stored.uuid) return false
         if (newRoll != null && (newRoll.id != 0 || newRoll.uuid == stored.uuid)) return false
         updateSpool(filament)
+        if (filament.currentWeight != stored.currentWeight) coverHistory(stored.id)
         if (newRoll != null) insertOwnedSpool(ownerId, newRoll)
         return true
     }
@@ -182,13 +211,34 @@ interface SpoolDao {
     }
 
     @Query("UPDATE filaments SET current_weight = :weight WHERE id = :id AND owner_id = :ownerId")
-    suspend fun updateOwnedWeight(ownerId: String, id: Int, weight: Double)
+    suspend fun setUpdateOwnedWeight(ownerId: String, id: Int, weight: Double)
+
+    @Transaction
+    suspend fun updateOwnedWeight(ownerId: String, id: Int, weight: Double) {
+        if (ownedSpool(ownerId, id) == null) return
+        setUpdateOwnedWeight(ownerId, id, weight)
+        coverHistory(id)
+    }
 
     @Query("UPDATE filaments SET current_weight = :weight, last_weighed_tare_grams = :tare WHERE id = :id AND owner_id = :ownerId")
-    suspend fun updateOwnedWeightWithTare(ownerId: String, id: Int, weight: Double, tare: Double)
+    suspend fun setUpdateOwnedWeightWithTare(ownerId: String, id: Int, weight: Double, tare: Double)
+
+    @Transaction
+    suspend fun updateOwnedWeightWithTare(ownerId: String, id: Int, weight: Double, tare: Double) {
+        if (ownedSpool(ownerId, id) == null) return
+        setUpdateOwnedWeightWithTare(ownerId, id, weight, tare)
+        coverHistory(id)
+    }
 
     @Query("UPDATE filaments SET current_weight = :weight, last_weighed_tare_grams = :tare, dry_baseline_weight = :weight, dry_baseline_tare_grams = :tare, last_dried_at = :driedAt WHERE id = :id AND owner_id = :ownerId")
-    suspend fun markOwnedAsDried(ownerId: String, id: Int, weight: Double, tare: Double, driedAt: Long)
+    suspend fun setMarkOwnedAsDried(ownerId: String, id: Int, weight: Double, tare: Double, driedAt: Long)
+
+    @Transaction
+    suspend fun markOwnedAsDried(ownerId: String, id: Int, weight: Double, tare: Double, driedAt: Long) {
+        if (ownedSpool(ownerId, id) == null) return
+        setMarkOwnedAsDried(ownerId, id, weight, tare, driedAt)
+        coverHistory(id)
+    }
 
     @Transaction
     suspend fun insertOwnedLog(ownerId: String, log: UsageLog) {
@@ -200,7 +250,7 @@ interface SpoolDao {
         val stored = ownedLog(ownerId, log.id) ?: return false
         if (stored.uuid != log.uuid || stored.spoolId != log.spoolId) return false
         if (restoreWeight) return editLogAndRestoreCurrentWeight(log)
-        updateUsageLog(log)
+        updateUsageLog(log.copy(stockCovered = stored.stockCovered))
         return true
     }
 

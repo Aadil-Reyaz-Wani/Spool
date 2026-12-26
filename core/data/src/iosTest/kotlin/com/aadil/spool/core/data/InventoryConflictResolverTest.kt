@@ -161,7 +161,8 @@ class InventoryConflictResolverTest {
             release.complete(Unit)
             assertEquals(InventoryConflictResolveResult.Changed, work.await())
             assertEquals(870.0, sync.spoolByUuid(uuid)!!.currentWeight)
-            assertEquals(3, dao.pendingInventoryChanges("a").size)
+            assertEquals(4, dao.pendingInventoryChanges("a").size)
+            assertTrue(sync.logsForSpool(sync.spoolByUuid(uuid)!!.id).all { it.stockCovered })
             assertTrue(sync.resolutions("a").isEmpty())
         }
     }

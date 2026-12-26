@@ -520,3 +520,54 @@ Original 24 spools and 31 prints and protected cloud fingerprints were unchanged
 the original account was restored. Screenshots and temporary test credentials were
 removed. iOS runtime, two-device offline caches and full end-to-end release checks
 remain separate. Do not delete existing user accounts as a smoke test.
+
+## Stock corrections and history checkpoints
+
+Deploy `20261226175128_stock_checkpoints.sql` before releasing Room schema 24 clients.
+The new nullable `inventory_usage_logs.stock_covered` field travels through existing
+upload, pull, conflict and recovery snapshots. It contains no credentials or new
+personal information. RPC access controls, account checks and upload receipts are
+unchanged. Existing frozen requests remain valid. A missing or stale false flag
+cannot clear an already covered server record.
+
+The server migration only adds a nullable column and replaces the upload RPC.
+It does not rewrite existing history, including deleted rows. Existing weights,
+costs, UUIDs, revisions, pull cursors, tombstones and upload receipts stay unchanged.
+This avoids deletion-trigger failures and metadata-only sync events during deployment.
+
+A scale reading, drying measurement or manual stock correction covers all existing
+prints in the same local transaction. Editing/deleting those prints changes history
+without adjusting the corrected stock. Prints recorded afterward continue to adjust
+stock and the expected dry baseline. UUID membership, rather than wall-clock order,
+handles equal timestamps, backdated records and clock changes.
+
+Legacy data did not record which prints preceded the last reading. During the
+on-device Room migration, existing prints on rolls with saved weighing/drying
+evidence are conservatively covered. Cloud rows keep NULL until a client supplies
+checkpoint metadata. New clients apply the same conservative rule on first download.
+Prints on other legacy rolls retain their existing adjustment behavior.
+Previously overwritten weights and unknown manual correction times cannot be
+reconstructed. Earlier app versions still have their original local calculation
+behavior; the server migration does not patch old clients.
+
+Run `supabase/tests/stock_checkpoints.sql` alongside the existing SQL suites after
+applying the migration. These tests use synthetic users inside a rolled-back
+transaction and cover explicit false, SQLite flags, legacy requests, monotonic
+coverage, pull metadata and invalid flag rejection.
+
+For a populated upgrade and rollback rehearsal, the following uses only an in-memory
+Postgres database. It cannot connect to a live project and adds no app dependency:
+
+```sh
+npm install --prefix /tmp/spool-checkpoint-rehearsal --no-audit --no-fund @electric-sql/pglite@0.6.4
+node supabase/tests/run_stock_checkpoint_upgrade.mjs /tmp/spool-checkpoint-rehearsal/node_modules/@electric-sql/pglite/dist/index.js
+```
+
+The rehearsal seeds data through the previous upload RPC before applying the new
+migration: live measured stock, individually deleted prints, a deleted roll with
+deleted children, two accounts sharing a spool UUID, a frozen upload receipt and
+an unsent older-client request. It compares all existing persisted fields and RPC
+permissions, retries the old receipt, sends the pending request, runs the six SQL
+suites and forces a failed migration to verify full rollback. Minimal Supabase auth
+functions are stubbed locally. Production schema drift, deployment locks and actual
+Play-installed app behavior still require controlled verification before release.
