@@ -45,7 +45,8 @@ import com.aadil.spool.ui.theme.Dimens
 fun DeleteConfirmationAlertDialog(
     onConfirmDelete: () -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    message: String = stringResource(Res.string.confirm_deletion_body),
 ) {
     AlertDialog(
         modifier = modifier
@@ -69,7 +70,7 @@ fun DeleteConfirmationAlertDialog(
         },
         title = {
             Text(
-                text = "Confirm Deletion",
+                text = stringResource(Res.string.confirm_deletion_title),
                 color = MaterialTheme.colorScheme.onSurface
             )
         },
@@ -78,7 +79,7 @@ fun DeleteConfirmationAlertDialog(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    text = "Are you sure you want to delete this item? This action cannot be undone.",
+                    text = message,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
@@ -103,7 +104,7 @@ fun DeleteConfirmationAlertDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Delete",
+                    text = stringResource(Res.string.btn_delete),
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.Bold
                 )
@@ -114,7 +115,7 @@ fun DeleteConfirmationAlertDialog(
                 onClick = onDismiss
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(Res.string.btn_cancel),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                     fontWeight = FontWeight.Bold
@@ -236,7 +237,7 @@ fun InputAlertDialog(
                 }
             ) {
                 Text(
-                    text = "Cancel",
+                    text = stringResource(Res.string.btn_cancel),
                     color = MaterialTheme.colorScheme.onBackground,
 
 

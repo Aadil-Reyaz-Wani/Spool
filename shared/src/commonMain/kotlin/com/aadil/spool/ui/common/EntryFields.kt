@@ -261,6 +261,8 @@ fun EntryFields(
             HorizontalDivider()
             Spacer(modifier = Modifier.height(Dimens.PaddingLarge))
             SpoolHeadingText(text = stringResource(Res.string.restock_filament), icon = Icons.Outlined.Update)
+            Text(stringResource(Res.string.new_roll_explanation), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
 
             SpoolOutlinedTextField(
                 value = uiState.addedWeight,

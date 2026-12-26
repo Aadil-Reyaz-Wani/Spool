@@ -41,11 +41,11 @@ object LowStockEvaluator {
     private const val LARGE_SPOOL_FRACTION = 0.20
 
     fun thresholdGrams(totalWeight: Double, overrideGrams: Double?): Double =
-        overrideGrams
+        overrideGrams?.takeIf { it.isFinite() && it > 0.0 }
             ?: (if (totalWeight < SMALL_SPOOL_GRAMS) SMALL_SPOOL_THRESHOLD else totalWeight * LARGE_SPOOL_FRACTION)
 
     fun isLow(currentWeight: Double, totalWeight: Double, overrideGrams: Double?): Boolean {
-        if (currentWeight <= 0.0) return false
+        if (!currentWeight.isFinite() || !totalWeight.isFinite() || currentWeight <= 0.0 || totalWeight <= 0.0) return false
         return currentWeight <= thresholdGrams(totalWeight, overrideGrams)
     }
 

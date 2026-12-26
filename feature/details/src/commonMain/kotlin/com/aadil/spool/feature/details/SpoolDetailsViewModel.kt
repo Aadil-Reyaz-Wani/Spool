@@ -4,14 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aadil.spool.core.data.repository.SpoolRepository
 import com.aadil.spool.core.model.currentTimeMillis
+import com.aadil.spool.core.model.toParseLocalizedDouble
 import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.data.entity.UsageLog
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -38,6 +40,7 @@ open class SpoolDetailsViewModel(
     val isError = _isError.asStateFlow()
 
     fun quickDeductionUpdateField(gramsUsed: String, printTitle: String, isFailed: Boolean) {
+        if (savingPrint) return
         _printObjectUiState.update {
             it.copy(
                 gramsUsed = gramsUsed,
@@ -70,29 +73,53 @@ open class SpoolDetailsViewModel(
                 spoolRepository.getSpoolStream(id)
             }
         }
-        .filterNotNull()
+        .map { it ?: emptyFilament }
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5000),
             initialValue = emptyFilament
         )
 
+    private val _deleteCompleted = MutableStateFlow(false)
+    val deleteCompleted = _deleteCompleted.asStateFlow()
+    private val _deleteError = MutableStateFlow(false)
+    val deleteError = _deleteError.asStateFlow()
+    private var deleting = false
+
     fun deleteSpool(filament: Filament) {
+        if (deleting) return
+        deleting = true
+        _deleteError.value = false
         viewModelScope.launch {
-            spoolRepository.deleteSpool(filament)
+            try {
+                spoolRepository.deleteSpool(filament)
+                _deleteCompleted.value = true
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _deleteError.value = true }
+            finally { deleting = false }
         }
     }
 
+    private var savingPrint = false
+
     fun deductCurrentWeight(id: Int, inputWeight: String) {
+        if (savingPrint) return
         val currentState = _printObjectUiState.value
-        val parsedDeductedWeight = inputWeight.toDoubleOrNull() ?: 0.0
+        val parsedDeductedWeight = inputWeight.toParseLocalizedDouble() ?: 0.0
 
-        if (!parsedDeductedWeight.isFinite() || parsedDeductedWeight <= 0 || currentState.printTitle.isBlank()) return
+        if (!parsedDeductedWeight.isFinite() || parsedDeductedWeight <= 0 || currentState.printTitle.isBlank()) {
+            _isError.value = "REQUIRED_FIELDS"
+            return
+        }
 
+        savingPrint = true
         viewModelScope.launch {
             try {
                 val filament = spoolRepository.getSpoolStream(id).first() ?: return@launch
-                val pricePerGram = if (filament.totalWeight > 0) filament.price / filament.totalWeight else 0.0
+                val existingLog = currentState.existingLog
+                val pricePerGram = if (existingLog != null && existingLog.gramsUsed > 0) {
+                    existingLog.pricePerPrint / existingLog.gramsUsed
+                } else if (filament.totalWeight > 0) filament.price / filament.totalWeight else 0.0
                 val newUsageLog = currentState.toUsageLog().copy(
                     spoolId = id,
                     gramsUsed = parsedDeductedWeight,
@@ -104,15 +131,15 @@ open class SpoolDetailsViewModel(
                     spoolRepository.editLogAndRestoreCurrentWeight(newUsageLog)
                 }
                 if (!applied) {
-                    _isError.value = "Cannot log more than the remaining filament weight"
+                    _isError.value = "INSUFFICIENT_STOCK"
                     return@launch
                 }
 
                 _printObjectUiState.update { PrintObjectUiState() }
                 _isError.value = null
-            } catch (ae: Exception) {
-                println("ERROR: ${ae.message}")
-            }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) { _isError.value = "SAVE_FAILED" }
+            finally { savingPrint = false }
         }
     }
 
@@ -134,6 +161,8 @@ open class SpoolDetailsViewModel(
     }
 
     fun loadSpool(id: Int) {
+        _deleteCompleted.value = false
+        _deleteError.value = false
         _idTrigger.value = id
     }
 
@@ -141,7 +170,7 @@ open class SpoolDetailsViewModel(
         val currentState = _printObjectUiState.value
         if (currentState.gramsUsed.isNotBlank()) {
             if (currentState.printTitle.isBlank() || currentState.gramsUsed.isBlank()) {
-                _isError.update { "This field cannot be blank" }
+                _isError.update { "REQUIRED_FIELDS" }
             } else {
                 _isError.value = null
             }

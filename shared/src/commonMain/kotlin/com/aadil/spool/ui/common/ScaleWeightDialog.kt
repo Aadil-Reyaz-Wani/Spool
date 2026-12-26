@@ -23,7 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,6 +44,8 @@ import spool.shared.generated.resources.weigh_in_remaining
 import spool.shared.generated.resources.weigh_in_scale_reading
 import spool.shared.generated.resources.weigh_in_stored
 import spool.shared.generated.resources.weigh_in_tare
+import spool.shared.generated.resources.weigh_in_mark_empty
+import spool.shared.generated.resources.weigh_in_preset_approximate
 import com.aadil.spool.core.model.SpoolLists
 import com.aadil.spool.core.model.computeRemainingWeight
 import com.aadil.spool.core.model.isWeighInSuspicious
@@ -62,19 +64,19 @@ fun ScaleWeightDialog(
 ) {
     val presets = SpoolLists.emptySpoolWeights
     val matchedPreset = presets.firstOrNull { it.grams == initialTareGrams }
-    var selectedTareName by remember { mutableStateOf(matchedPreset?.name ?: SpoolLists.CUSTOM_TARE_LABEL) }
-    var customTare by remember {
+    var selectedTareName by rememberSaveable { mutableStateOf(matchedPreset?.name ?: SpoolLists.CUSTOM_TARE_LABEL) }
+    var customTare by rememberSaveable {
         mutableStateOf(if (matchedPreset == null) initialTareGrams.toWeightText() else "")
     }
-    var gross by remember { mutableStateOf("") }
+    var gross by rememberSaveable { mutableStateOf("") }
 
     val isCustom = selectedTareName == SpoolLists.CUSTOM_TARE_LABEL
     val tareGrams = if (isCustom) {
-        customTare.toParseLocalizedDouble() ?: 0.0
+        customTare.toParseLocalizedDouble()
     } else {
         presets.firstOrNull { it.name == selectedTareName }?.grams ?: 0.0
     }
-    val remaining = computeRemainingWeight(gross.toParseLocalizedDouble() ?: 0.0, tareGrams)
+    val remaining = tareGrams?.let { tare -> gross.toParseLocalizedDouble()?.let { computeRemainingWeight(it, tare) } }
 
     AlertDialog(
         modifier = Modifier
@@ -117,18 +119,21 @@ fun ScaleWeightDialog(
                     value = selectedTareName,
                     onValueChange = { name ->
                         selectedTareName = name
-                        presets.firstOrNull { it.name == name }?.let { onTareChange(it.grams) }
                     },
                     label = stringResource(Res.string.weigh_in_tare),
                     leadingIcon = Icons.Outlined.LineWeight,
                     options = presets.map { it.name } + SpoolLists.CUSTOM_TARE_LABEL
+                )
+                if (!isCustom) Text(
+                    text = stringResource(Res.string.weigh_in_preset_approximate),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 if (isCustom) {
                     SpoolOutlinedTextField(
                         value = customTare,
                         onValueChange = { value ->
                             customTare = value
-                            onTareChange(value.toParseLocalizedDouble() ?: 0.0)
                         },
                         label = stringResource(Res.string.weigh_in_custom_tare),
                         leadingIcon = Icons.Outlined.LineWeight,
@@ -177,10 +182,13 @@ fun ScaleWeightDialog(
         confirmButton = {
             FilledTonalButton(
                 onClick = {
-                    remaining?.let { onApply(it, tareGrams) }
+                    if (remaining != null && tareGrams != null) {
+                        onTareChange(tareGrams)
+                        onApply(remaining, tareGrams)
+                    }
                     onDismiss()
                 },
-                enabled = remaining != null && remaining > 0,
+                enabled = remaining != null,
                 shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -194,7 +202,7 @@ fun ScaleWeightDialog(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(Res.string.weigh_in_apply),
+                    text = stringResource(if (remaining == 0.0) Res.string.weigh_in_mark_empty else Res.string.weigh_in_apply),
                     fontWeight = FontWeight.Bold
                 )
             }

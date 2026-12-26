@@ -30,13 +30,10 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
         beforeWrite()
         spools.value = spools.value.map { if (it.id == filament.id) filament else it }
     }
-    override suspend fun updateSpoolAndUsageCosts(filament: Filament) {
-        updateSpool(filament)
-        updateAllUsageCosts(filament.id, filament.price / filament.totalWeight)
-    }
-    override suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament): Boolean {
+    override suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament, newRoll: Filament?): Boolean {
         if (spools.value.find { it.id == filament.id } != expected) return false
-        updateSpoolAndUsageCosts(filament)
+        updateSpool(filament)
+        if (newRoll != null && spools.value.none { it.uuid == newRoll.uuid }) insertSpool(newRoll)
         return true
     }
     override suspend fun deleteSpool(filament: Filament) { spools.value = spools.value.filterNot { it.id == filament.id } }
@@ -67,11 +64,13 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
     }
     override fun getSpoolUsage(spoolId: Int) = logs.map { rows -> rows.filter { it.spoolId == spoolId } }
     override fun getUsageLogById(id: Int) = logs.map { rows -> rows.find { it.id == id } }
-    override suspend fun updateAllUsageCosts(spoolId: Int, pricePerGram: Double) {
-        logs.value = logs.value.map { if (it.spoolId == spoolId) it.copy(pricePerPrint = it.gramsUsed * pricePerGram) else it }
-    }
     override suspend fun getCurrentLogWeight(id: Int) = logs.value.first { it.id == id }.gramsUsed
-    override suspend fun deleteLogAndRestoreCurrentWeight(usageLog: UsageLog) = error("Unused")
+    override suspend fun deleteLogAndRestoreCurrentWeight(usageLog: UsageLog) {
+        beforeWrite()
+        val stored = logs.value.firstOrNull { it.id == usageLog.id } ?: return
+        spools.value = spools.value.map { if (it.id == stored.spoolId) it.copy(currentWeight = it.currentWeight + stored.gramsUsed) else it }
+        logs.value = logs.value.filterNot { it.id == stored.id }
+    }
     override suspend fun editLogAndRestoreCurrentWeight(usageLog: UsageLog): Boolean {
         val old = logs.value.first { it.id == usageLog.id }
         val remaining = getCurrentWeight(usageLog.spoolId) + old.gramsUsed - usageLog.gramsUsed

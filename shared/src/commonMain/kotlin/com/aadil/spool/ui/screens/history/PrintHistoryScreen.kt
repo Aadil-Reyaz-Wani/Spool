@@ -22,6 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.remember
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -63,8 +67,17 @@ fun PrintHistoryScreen(
     onCheckedChange: (Boolean) -> Unit,
     isPrintErrorState: String?,
     selectedCurrency: String,
+    deletionFailed: Boolean = false,
+    onRetryDelete: () -> Unit = {},
 ) {
+    val snackbar = remember { SnackbarHostState() }
+    val failedMessage = stringResource(Res.string.history_delete_failed)
+    val retryLabel = stringResource(Res.string.analytics_retry)
+    LaunchedEffect(deletionFailed) {
+        if (deletionFailed && snackbar.showSnackbar(failedMessage, retryLabel) == SnackbarResult.ActionPerformed) onRetryDelete()
+    }
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbar) },
         modifier = modifier,
         topBar = {
             SpoolAppBar(
@@ -92,7 +105,7 @@ fun PrintHistoryScreen(
             LazyColumn(
                 modifier = modifier.padding(paddingValues)
             ) {
-                items(usageLog) { log ->
+                items(usageLog, key = { it.uuid }) { log ->
                     PrintItemViewCard(
                         uiState = uiState,
                         onEditClick = { onEditClick(log) },
@@ -196,7 +209,7 @@ fun PrintItemViewCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Used:",
+                    text = stringResource(Res.string.history_used_label),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -240,7 +253,7 @@ fun PrintItemViewCard(
                     content = {
                         Icon(
                             imageVector = Icons.Outlined.Edit,
-                            contentDescription = null,
+                            contentDescription = stringResource(Res.string.history_edit_action),
                             modifier = Modifier.padding(Dimens.PaddingTiny)
                         )
                     }
@@ -255,7 +268,7 @@ fun PrintItemViewCard(
                     content = {
                         Icon(
                             imageVector = Icons.Outlined.DeleteOutline,
-                            contentDescription = null,
+                            contentDescription = stringResource(Res.string.history_delete_action),
                             modifier = Modifier.padding(Dimens.PaddingTiny)
                         )
                     }

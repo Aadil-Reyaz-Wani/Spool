@@ -155,24 +155,24 @@
 
 
 
-    <string name="restock_filament">Restock Filament</string>
-    <string name="additional_weight_placeholder">Restock Filament</string>
-    <string name="additional_weight_label">Additional Weight (g)</string>
-    <string name="additional_price_label">Additional Price</string>
+    <string name="restock_filament">Add another physical roll</string>
+    <string name="additional_weight_placeholder">Weight of the new roll</string>
+    <string name="additional_weight_label">New roll weight (g)</string>
+    <string name="additional_price_label">New roll purchase price</string>
 
-    <string name="heading_dryness">Dryness</string>
+    <string name="heading_dryness">Weight since drying</string>
     <string name="moisture_not_tracked">Not tracked yet</string>
-    <string name="moisture_empty_explainer">Weigh this spool on a kitchen scale to start tracking moisture.</string>
-    <string name="moisture_dry">Dry</string>
-    <string name="moisture_low">Low</string>
-    <string name="moisture_high">High</string>
-    <string name="moisture_no_gain">No moisture detected since your last weigh-in.</string>
-    <string name="moisture_dry_ok">Gained only %1$s g since drying. Fine to print.</string>
-    <string name="moisture_low_warning">Gained %1$s g. Fine for quick parts; dry before something important.</string>
-    <string name="moisture_high_warning">Gained %1$s g. This spool is thirsty. Dry ~%2$d h at %3$d°C, then tap Mark dried.</string>
+    <string name="moisture_empty_explainer">Mark a verified weight after drying to start a comparison. Use the same empty spool weight each time. Reweigh if the tare or recorded usage is uncertain.</string>
+    <string name="moisture_dry">Small difference</string>
+    <string name="moisture_low">Weight increased</string>
+    <string name="moisture_high">Review weight</string>
+    <string name="moisture_no_gain">No increase above the expected weight. This does not establish whether the filament is dry.</string>
+    <string name="moisture_dry_ok">%1$s g above expected after recorded use. Weight alone cannot establish moisture content.</string>
+    <string name="moisture_low_warning">%1$s g above expected after recorded use. Check the scale, empty spool weight and usage history.</string>
+    <string name="moisture_high_warning">%1$s g above expected after recorded use. Verify the measurement and follow the filament manufacturer guidance before drying.</string>
     <string name="moisture_last_dried">Last dried: %1$s</string>
-    <string name="moisture_tare_mismatch">Spool type differs from your dry baseline. Comparison may be off.</string>
-    <string name="moisture_based_on_weigh_in">Based on your last weigh-in.</string>
+    <string name="moisture_tare_mismatch">The empty spool weight changed. Reweigh using the same tare before comparing.</string>
+    <string name="moisture_based_on_weigh_in">Comparison uses recorded consumption and the post-drying baseline. Unrecorded use makes it unreliable.</string>
     <string name="moisture_weigh_now">Weigh now</string>
     <string name="moisture_mark_dried">Mark dried</string>
 
@@ -193,7 +193,7 @@
     <string name="default_version">1.2.0</string>
     <string name="version_number">v%1$s • Initializing</string>
     <string name="entry_invalid_fields">Enter a brand and material, an initial weight greater than 0, a remaining weight from 0 up to the initial weight, and a price of 0 or more.</string>
-    <string name="entry_invalid_restock">Additional weight and price must be valid numbers of 0 or more.</string>
+    <string name="entry_invalid_restock">Enter a positive new roll weight and a price of 0 or more. To correct this roll, edit its existing fields.</string>
     <string name="entry_load_failed">Unable to load this spool. Go back and try again.</string>
     <string name="entry_changed_during_edit">Inventory changed while you were editing. Your draft is still here. Reopen this spool before saving.</string>
     <string name="entry_save_failed">Could not save the spool. Please try again.</string>
@@ -341,4 +341,42 @@
     <string name="analytics_unavailable">Analytics is not available in this build or on this platform.</string>
     <string name="analytics_save_error">Could not save your choice. Please try again.</string>
     <string name="analytics_retry">Try again</string>
+    <string name="weigh_in_mark_empty">Mark empty</string>
+    <string name="weigh_in_preset_approximate">Preset empty spool weights are approximate. Use a measured custom tare for an accurate result.</string>
+    <string name="dashboard_no_matches">No spools match these filters.</string>
+    <string name="filters_empty">Add a spool to filter your inventory.</string>
+    <string name="currency_label">Currency</string>
+    <string name="about_label">About</string>
+    <string name="sort_label">Sort inventory</string>
+    <string name="sort_brand">Manufacturer A to Z</string>
+    <string name="sort_newest">Newest first</string>
+    <string name="low_stock_effective_threshold">Alerts at %1$s g remaining. Empty rolls are shown as depleted in inventory.</string>
+    <string name="low_stock_delivery_note">Android can check stock in the background. iOS checks when Spool opens. Delivery depends on system notification settings.</string>
+    <string name="low_stock_permission_denied">Notifications are disabled. You can allow them in system settings. Inventory tracking still works.</string>
+    <string name="low_stock_allow_notifications">Allow stock notifications</string>
+    <string name="low_stock_invalid_threshold">Enter a finite number greater than 0, or leave blank for the default.</string>
+    <string name="low_stock_invalid_link">Enter a valid http or https URL without spaces or embedded credentials.</string>
+    <string name="low_stock_save_failed">Could not save alert settings. Your input is still here. Try saving again.</string>
+    <string name="history_delete_failed">Could not delete this print. Its history was kept. Try again.</string>
+    <string name="history_used_label">Used:</string>
+    <string name="print_insufficient_stock">Cannot log more than the remaining filament weight.</string>
+    <string name="print_required_fields">Enter a title and a valid positive weight.</string>
+    <string name="print_save_failed">Could not save this print. Your input is still here. Try again.</string>
+    <string name="faq_weight_question">How do I update remaining filament?</string>
+    <string name="faq_weight_answer">Open a spool and log a print to deduct its used grams. For a physical measurement, tap Weigh now and enter the gross scale reading and empty spool weight. Use Mark empty for a verified zero.</string>
+    <string name="faq_currency_question">Where can I change the display currency?</string>
+    <string name="faq_currency_answer">Open the dashboard menu and choose Currency. Changing the display currency does not convert saved amounts using an exchange rate.</string>
+    <string name="faq_backup_question">Is my inventory backed up?</string>
+    <string name="faq_backup_answer">Guest inventory is stored on this device. On Android, optional Google sign-in lets you sync an account inventory when connected. Import guest inventory explicitly from Account. Signing in does not upload guest stock automatically. iOS account sync is currently unavailable.</string>
+    <string name="faq_recovery_question">What happens when I sign out or restore a conflict?</string>
+    <string name="faq_recovery_answer">Signing out switches to the separate guest inventory. Your account inventory remains separate. Conflict review selects a whole spool and its history. Recovery restores a separate copy. Review recovered records before treating them as distinct stock.</string>
+    <string name="faq_expand_collapse">Expand or collapse answer</string>
+    <string name="confirm_deletion_title">Confirm deletion</string>
+    <string name="confirm_deletion_body">Delete this item? This removes its saved record.</string>
+    <string name="new_roll_explanation">These fields create a separate roll with fresh weight and history. Existing roll weight and print costs are kept.</string>
+    <string name="spool_delete_failed">Could not delete this roll. It was kept. Try again.</string>
+    <string name="delete_spool_history_warning">Delete this roll? Print history entries to remove: %1$d. This removes the roll and its history from active inventory.</string>
+    <string name="fit_check_remaining">%1$s g left</string>
+    <string name="history_edit_action">Edit print</string>
+    <string name="history_delete_action">Delete print</string>
 </resources>

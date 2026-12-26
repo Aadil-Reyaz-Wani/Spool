@@ -58,6 +58,12 @@ import org.jetbrains.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import spool.shared.generated.resources.*
 import com.aadil.spool.feature.dashboard.FilterType
+import com.aadil.spool.feature.dashboard.InventoryFilters
+import com.aadil.spool.feature.dashboard.SpoolSort
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.foundation.layout.Row
 import com.aadil.spool.core.model.SpoolLists
 import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.ui.common.GhostCard
@@ -74,11 +80,15 @@ fun DashboardScreen(
     listOfUniqueBrandStrings: List<String>,
     listOfUniqueMaterialTypeStrings: List<String>,
     listOfUniqueColorHex: List<Long>,
+    colorLabels: Map<Long, String>,
     onFabClick: () -> Unit,
     onCardClick: (Int) -> Unit,
     onFilterStringClick: (String, FilterType) -> Unit,
     onCurrencyStringClick: (String) -> Unit,
-    selectedOption: String,
+    filters: InventoryFilters,
+    isLoading: Boolean,
+    sort: SpoolSort,
+    onSortChange: (SpoolSort) -> Unit,
     selectedCurrency: String,
     modifier: Modifier = Modifier,
     onAboutClick: () -> Unit,
@@ -168,22 +178,25 @@ fun DashboardScreen(
             ) {
                 if (!isCurrencyClicked) {
                     FilterBottomSheet(
-                        modifier = modifier.padding(horizontal = 16.dp),
+                        modifier = modifier.padding(horizontal = Dimens.PaddingMedium),
                         bottomSheetHeader = stringResource(Res.string.filter_by_label),
                         listOfUniqueBrandStrings = listOfUniqueBrandStrings,
                         listOfUniqueMaterialTypeStrings = listOfUniqueMaterialTypeStrings,
                         listOfUniqueColorHex = listOfUniqueColorHex,
+                        colorLabels = colorLabels,
                         onFilterStringClick = { filterOption, filterType ->
                             onFilterStringClick(filterOption, filterType)
 //                        showBottomSheet = false
                         },
-                        selectedOption = selectedOption
+                        filters = filters,
+                        sort = sort,
+                        onSortChange = onSortChange
                     )
                 } else {
                     FilterBottomSheet(
-                        modifier = modifier.padding(horizontal = 16.dp),
+                        modifier = modifier.padding(horizontal = Dimens.PaddingMedium),
                         listOfCurrencyStrings = SpoolLists.currencyType,
-                        bottomSheetHeader = "Currency",
+                        bottomSheetHeader = stringResource(Res.string.currency_label),
                         listOfUniqueBrandStrings = listOfUniqueBrandStrings,
                         onFilterStringClick = { filterOption, filterType ->
                             onFilterStringClick(filterOption, filterType)
@@ -208,11 +221,16 @@ fun DashboardScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 if (guestInventoryCount > 0) GuestInventoryCard(guestInventoryCount, onAccountClick)
-                GhostCard(
-                    text = stringResource(Res.string.dashboard_empty),
+                if (isLoading) {
+                    CircularProgressIndicator()
+                } else GhostCard(
+                    text = stringResource(if (filters.active) Res.string.dashboard_no_matches else Res.string.dashboard_empty),
                     icon = Icons.Outlined.AddTask,
                     modifier = Modifier.padding(Dimens.PaddingMedium)
                 )
+                if (!isLoading && filters.active) TextButton(onClick = { onFilterStringClick("", FilterType.ALL) }) {
+                    Text(stringResource(Res.string.clear_all_filters_button_label))
+                }
             }
         } else {
             LazyVerticalGrid(
@@ -379,7 +397,7 @@ fun DropdownMenuWithDetails(
             onClick = onFilterClick
         )
         DropdownMenuItem(
-            text = { Text("Currency") },
+            text = { Text(stringResource(Res.string.currency_label)) },
             trailingIcon = { Icon(Icons.Outlined.Wallet, contentDescription = null) },
             onClick = onCurrencyClick
         )
@@ -389,12 +407,12 @@ fun DropdownMenuWithDetails(
             onClick = onPrivacyClick
         )
         DropdownMenuItem(
-            text = { Text("About") },
+            text = { Text(stringResource(Res.string.about_label)) },
             trailingIcon = { Icon(Icons.Outlined.Info, contentDescription = null) },
             onClick = onAboutClick
         )
         DropdownMenuItem(
-            text = { Text("Help") },
+            text = { Text(stringResource(Res.string.topbar_label)) },
             trailingIcon = { Icon(Icons.AutoMirrored.Outlined.HelpOutline, contentDescription = null) },
             onClick = onHelpClick
         )

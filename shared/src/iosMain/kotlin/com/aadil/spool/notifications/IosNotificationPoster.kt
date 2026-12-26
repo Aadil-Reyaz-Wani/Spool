@@ -1,6 +1,10 @@
 package com.aadil.spool.notifications
 
 import platform.Foundation.NSNumber
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import platform.UserNotifications.UNAuthorizationStatusAuthorized
+import platform.UserNotifications.UNAuthorizationStatusProvisional
 import platform.UserNotifications.UNNotificationAction
 import platform.UserNotifications.UNNotificationActionOptionForeground
 import platform.UserNotifications.UNNotificationCategory
@@ -15,6 +19,13 @@ import org.koin.dsl.module
 // ponytail: no BGTaskScheduler background refresh on iOS; checks run when the app opens;
 // add a BGAppRefreshTask in AppDelegate if background checks are ever needed.
 class IosNotificationPoster : NotificationPoster, com.aadil.spool.core.data.repository.InventoryNotifications {
+
+    override suspend fun canPost(): Boolean = suspendCancellableCoroutine { continuation ->
+        center.getNotificationSettingsWithCompletionHandler { settings ->
+            continuation.resume(settings?.authorizationStatus == UNAuthorizationStatusAuthorized ||
+                settings?.authorizationStatus == UNAuthorizationStatusProvisional)
+        }
+    }
 
     override fun clearInventoryNotifications() {
         center.removeAllPendingNotificationRequests()

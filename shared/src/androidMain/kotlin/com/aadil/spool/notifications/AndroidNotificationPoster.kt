@@ -18,6 +18,8 @@ private const val CHANNEL_ID = "low_stock"
 
 class AndroidNotificationPoster(private val context: Context) : NotificationPoster, com.aadil.spool.core.data.repository.InventoryNotifications {
 
+    override suspend fun canPost(): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled()
+
     override fun clearInventoryNotifications() {
         NotificationManagerCompat.from(context).cancelAll()
     }
@@ -37,7 +39,7 @@ class AndroidNotificationPoster(private val context: Context) : NotificationPost
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
 
             builder.setContentIntent(openSpoolPendingIntent(context, item.spoolId))
-            item.reorderUrl?.let { url ->
+            com.aadil.spool.core.model.preferences.safeReorderUrl(item.reorderUrl)?.let { url ->
                 builder.addAction(0, actionLabel, reorderPendingIntent(context, url))
             }
 

@@ -181,7 +181,7 @@ class MigrationTest {
                 val log = assertNotNull(dao.getUsageLogById(31).first())
                 assertFailsWith<SQLiteException> { dao.insertUsageLog(log.copy(id = 0, title = "Duplicate UUID")) }
                 assertEquals(log, dao.getUsageLogById(31).first())
-                dao.updateSpoolAndUsageCosts(original.copy(note = "Edited", price = 40.0))
+                dao.updateSpool(original.copy(note = "Edited", price = 40.0))
                 dao.updateCurrentWeightWithTare(7, 730.0, 142.0)
                 dao.markAsDried(7, 725.0, 143.0, 789)
                 assertEquals(original.uuid, dao.getSpool(7).first()!!.uuid)

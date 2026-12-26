@@ -140,7 +140,7 @@ class InventoryOwnershipTest {
             assertEquals(0.0, b.getCurrentLogWeight(history.id))
             for (repo in listOf(a, b)) {
                 repo.updateSpool(original.copy(note = "Wrong"))
-                repo.updateSpoolAndUsageCosts(original.copy(price = 999.0))
+                repo.updateSpool(original.copy(price = 999.0))
                 repo.deleteSpool(original)
                 repo.updateCurrentWeight(original.id, 5.0)
                 repo.updateCurrentWeightWithTare(original.id, 5.0, 1.0)
@@ -151,7 +151,6 @@ class InventoryOwnershipTest {
                 repo.deleteUsageLog(history)
                 repo.deleteLogAndRestoreCurrentWeight(history)
                 assertFalse(repo.editLogAndRestoreCurrentWeight(history.copy(gramsUsed = 500.0)))
-                repo.updateAllUsageCosts(original.id, 500.0)
             }
             a.insertSpool(spool("Stale new draft"))
             b.insertSpool(spool("Private B"))
@@ -180,16 +179,15 @@ class InventoryOwnershipTest {
             val print = repo.getSpoolUsage(original.id).first().single()
             repo.updateSpool(original.copy(note = "Edited", currentWeight = 890.0))
             val edited = repo.getSpool(original.id).first()!!
-            repo.updateSpoolAndUsageCosts(edited.copy(price = 50.0))
-            assertEquals(.5, repo.getUsageLogById(print.id).first()!!.pricePerPrint)
+            repo.updateSpool(edited.copy(price = 50.0))
+            assertEquals(print.pricePerPrint, repo.getUsageLogById(print.id).first()!!.pricePerPrint)
             assertTrue(repo.editLogAndRestoreCurrentWeight(print.copy(gramsUsed = 20.0, pricePerPrint = 1.0)))
             assertEquals(880.0, repo.getCurrentWeight(original.id))
             val updated = repo.getUsageLogById(print.id).first()!!
             repo.updateUsageLog(updated.copy(title = "Renamed"))
             assertEquals("Renamed", repo.getUsageLogById(print.id).first()!!.title)
             assertEquals(20.0, repo.getCurrentLogWeight(print.id))
-            repo.updateAllUsageCosts(original.id, .1)
-            assertEquals(2.0, repo.getUsageLogById(print.id).first()!!.pricePerPrint)
+            assertEquals(1.0, repo.getUsageLogById(print.id).first()!!.pricePerPrint)
             repo.deleteLogAndRestoreCurrentWeight(updated)
             assertEquals(900.0, repo.getCurrentWeight(original.id))
             assertTrue(repo.getSpoolUsage(original.id).first().isEmpty())

@@ -80,7 +80,7 @@ class InventoryRegressionTest {
     }
 
     @Test fun negativeMalformedAndOverflowingRestockNeverWrites() = runTest {
-        val cases = listOf("-2000" to "50", "250" to "-300", "abc" to "50", "250" to "NaN", "1e309" to "50", "1.7e308" to "1.7e308")
+        val cases = listOf("-2000" to "50", "250" to "-300", "abc" to "50", "250" to "NaN", "1e309" to "50")
         for ((weight, price) in cases) {
             val original = testSpool().copy(totalWeight = 1.7e308, currentWeight = 1.7e308)
             val repo = FakeSpoolRepository(listOf(original))
@@ -97,22 +97,25 @@ class InventoryRegressionTest {
         }
     }
 
-    @Test fun positiveRestockInvalidatesOldDrynessMeasurementsAndRepricesHistory() = runTest {
+    @Test fun restockCreatesSeparateRollAndPreservesOriginalMeasurementsAndHistory() = runTest {
         val original = testSpool()
         val repo = FakeSpoolRepository(listOf(original))
-        repo.logs.value = listOf(UsageLog(id = 3, spoolId = 7, title = "Print", gramsUsed = 100.0, timestamp = 1, isFailure = false))
+        repo.logs.value = listOf(UsageLog(id = 3, spoolId = 7, title = "Print", gramsUsed = 100.0, timestamp = 1, isFailure = false, pricePerPrint = 20.0))
         val vm = keep(SpoolEntryViewModel(repo, SavedStateHandle()))
         vm.loadSpool(7)
         advanceUntilIdle()
         vm.update { copy(addedWeight = "250,5", addedPrice = "50,1") }
         vm.saveOrUpdateSpool(7)
         advanceUntilIdle()
-        assertEquals(original.copy(
-            totalWeight = 1250.5, currentWeight = 1250.5, price = 250.1,
-            dryBaselineWeight = null, dryBaselineTareGrams = null,
-            lastWeighedTareGrams = null, lastDriedAt = null,
-        ), repo.spools.value.single())
-        assertEquals(20.0, repo.logs.value.single().pricePerPrint, 0.00001)
+        assertEquals(original, repo.spools.value.first())
+        val added = repo.spools.value.last()
+        assertEquals(250.5, added.currentWeight)
+        assertEquals(250.5, added.totalWeight)
+        assertEquals(50.1, added.price)
+        assertTrue(added.uuid != original.uuid)
+        assertNull(added.lastDriedAt)
+        assertNull(added.lastWeighedTareGrams)
+        assertEquals(20.0, repo.logs.value.single().pricePerPrint)
         assertTrue(vm.saveCompleted.value)
     }
 
@@ -148,7 +151,7 @@ class InventoryRegressionTest {
         assertEquals(original.copy(note = "Changed note"), repo.spools.value.single())
     }
 
-    @Test fun addedPriceWithoutAddedFilamentPreservesDryingData() = runTest {
+    @Test fun addedPriceWithoutAddedFilamentIsRejected() = runTest {
         val original = testSpool()
         val repo = FakeSpoolRepository(listOf(original))
         val vm = keep(SpoolEntryViewModel(repo, SavedStateHandle()))
@@ -157,7 +160,8 @@ class InventoryRegressionTest {
         vm.update { copy(addedWeight = "0", addedPrice = "5") }
         vm.saveOrUpdateSpool(7)
         advanceUntilIdle()
-        assertEquals(original.copy(price = 205.0), repo.spools.value.single())
+        assertEquals(original, repo.spools.value.single())
+        assertEquals(SpoolEntryError.INVALID_RESTOCK, vm.error.value)
     }
 
     @Test fun newPrintSavesWeightAndHistoryTogetherAndFailureKeepsDraft() = runTest {
@@ -169,6 +173,7 @@ class InventoryRegressionTest {
         assertEquals(1000.0, repo.spools.value.single().currentWeight)
         assertTrue(repo.logs.value.isEmpty())
         assertEquals("New print", vm.printObjectUiState.value.printTitle)
+        assertEquals("SAVE_FAILED", vm.isError.value)
         repo.failSaving = false
         vm.deductCurrentWeight(7, "50")
         advanceUntilIdle()

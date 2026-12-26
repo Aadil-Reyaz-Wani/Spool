@@ -26,7 +26,7 @@ interface SpoolDao {
         val remaining = spool.currentWeight - log.gramsUsed
         if (remaining < 0) return false
         insertUsageLog(log)
-        updateCurrentWeight(spool.id, remaining)
+        deductUsageWeight(spool.id, log.gramsUsed)
         return true
     }
 
@@ -48,7 +48,11 @@ interface SpoolDao {
     @Query("SELECT current_weight FROM filaments WHERE id = :id")
     suspend fun getCurrentWeight(id: Int): Double
 
-    @Query("UPDATE filaments SET current_weight = :currentWeight WHERE id = :id")
+    // Keep the expected post-drying weight in step with recorded consumption.
+    @Query("UPDATE filaments SET current_weight = current_weight - :grams, dry_baseline_weight = CASE WHEN dry_baseline_weight IS NULL THEN NULL ELSE MAX(0, dry_baseline_weight - :grams) END WHERE id = :id")
+    suspend fun deductUsageWeight(id: Int, grams: Double)
+
+    @Query("UPDATE filaments SET current_weight = :currentWeight, dry_baseline_weight = NULL, dry_baseline_tare_grams = NULL, last_dried_at = NULL WHERE id = :id")
     suspend fun updateCurrentWeight(id: Int, currentWeight: Double)
 
     @Query("UPDATE filaments SET current_weight = :currentWeight, last_weighed_tare_grams = :tareGrams WHERE id = :id")
@@ -91,15 +95,6 @@ interface SpoolDao {
 
     @Query("SELECT * FROM usage_log WHERE id = :id")
     fun getUsageLogById(id: Int): Flow<UsageLog?>
-
-    @Query("UPDATE usage_log SET price_per_print = grams_used * :pricePerGram WHERE spoolId = :spoolId")
-    suspend fun updateAllUsageCosts(spoolId: Int, pricePerGram: Double)
-
-    @Transaction
-    suspend fun updateSpoolAndUsageCosts(filament: Filament) {
-        updateSpool(filament)
-        updateAllUsageCosts(filament.id, filament.price / filament.totalWeight)
-    }
 
     @Query("SELECT grams_used FROM usage_log WHERE id = :id ")
     suspend fun getCurrentLogWeight(id: Int): Double
@@ -164,17 +159,19 @@ interface SpoolDao {
     }
 
     @Transaction
-    suspend fun updateOwnedSpool(ownerId: String, filament: Filament, updateCosts: Boolean) {
+    suspend fun updateOwnedSpool(ownerId: String, filament: Filament) {
         val stored = ownedSpool(ownerId, filament.id) ?: return
         if (filament.ownerId != ownerId || stored.uuid != filament.uuid) return
-        if (updateCosts) updateSpoolAndUsageCosts(filament) else updateSpool(filament)
+        updateSpool(filament)
     }
 
     @Transaction
-    suspend fun updateOwnedSpoolFromDraft(ownerId: String, filament: Filament, expected: Filament): Boolean {
+    suspend fun updateOwnedSpoolFromDraft(ownerId: String, filament: Filament, expected: Filament, newRoll: Filament? = null): Boolean {
         val stored = ownedSpool(ownerId, filament.id) ?: return false
         if (stored != expected || filament.ownerId != ownerId || filament.uuid != stored.uuid) return false
-        updateSpoolAndUsageCosts(filament)
+        if (newRoll != null && (newRoll.id != 0 || newRoll.uuid == stored.uuid)) return false
+        updateSpool(filament)
+        if (newRoll != null) insertOwnedSpool(ownerId, newRoll)
         return true
     }
 
@@ -212,10 +209,5 @@ interface SpoolDao {
         val stored = ownedLog(ownerId, log.id) ?: return
         if (stored.uuid != log.uuid || stored.spoolId != log.spoolId) return
         if (restoreWeight) deleteLogAndRestoreCurrentWeight(stored) else deleteUsageLog(stored)
-    }
-
-    @Transaction
-    suspend fun updateOwnedUsageCosts(ownerId: String, id: Int, pricePerGram: Double) {
-        if (ownedSpool(ownerId, id) != null) updateAllUsageCosts(id, pricePerGram)
     }
 }
