@@ -33,6 +33,20 @@ class InventoryPullRemoteTest {
     private fun page() = InventoryPullPage(owner, 0, 2, false, snapshot())
     private fun body(page: InventoryPullPage = page()) = Json.encodeToString(InventoryPullPage.serializer(), page)
 
+    @Test fun currencySnapshotsKeepIndependentCodesAndRejectMalformedMetadata() {
+        val legacy = snapshot()
+        validateInventorySnapshot(legacy, owner)
+        assertNull(legacy.spool.currencyCode)
+        val recorded = legacy.copy(spool = legacy.spool.copy(currencyCode="USD"),
+            logs = legacy.logs.map { it.copy(currencyCode="EUR") })
+        validateInventorySnapshot(recorded, owner)
+        assertEquals(recorded, Json.decodeFromString<RemoteInventorySnapshot>(Json.encodeToString(recorded)))
+        for (invalid in listOf("", "usd", "US", "USDD", "123")) {
+            assertFailsWith<IllegalArgumentException> { validateInventorySnapshot(recorded.copy(spool=recorded.spool.copy(currencyCode=invalid)), owner) }
+            assertFailsWith<IllegalArgumentException> { validateInventorySnapshot(recorded.copy(logs=recorded.logs.map { it.copy(currencyCode=invalid) }), owner) }
+        }
+    }
+
     @Test fun boundTokenOwnerAndCursorAreSentAndCompleteAggregateIsDecoded() = runTest {
         withContext(Dispatchers.Default) {
             var requests = 0

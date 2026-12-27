@@ -24,7 +24,7 @@ import com.aadil.spool.data.entity.UsageLog
 
 @Database(
     entities = [Filament::class, UsageLog::class, PendingInventoryChange::class, InventorySyncState::class, InventoryUploadBatch::class, InventoryPullState::class, InventoryRemoteApply::class, InventoryConflictResolution::class, InventoryRecoveryVersion::class, InventoryRecoveryRestore::class, InventoryRecoveryRemoval::class],
-    version = 24,
+    version = 25,
     autoMigrations = [
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12, spec = SpoolDatabase.DeletePriceSpec::class),

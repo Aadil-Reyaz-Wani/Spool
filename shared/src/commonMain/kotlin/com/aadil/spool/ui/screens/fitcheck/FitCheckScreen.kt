@@ -39,7 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.aadil.spool.utils.formatAsCurrency
+import com.aadil.spool.utils.recordedPrice
 import com.aadil.spool.utils.formatToInternationalStandard
 import spool.shared.generated.resources.fit_check_remaining
 import com.aadil.spool.feature.dashboard.FitCheckResult
@@ -219,7 +219,7 @@ private fun FitCheckCard(
             if (result.spool.price > 0.0 && needed > 0.0 && result.spool.totalWeight > 0.0) {
                 val cost = (needed / result.spool.totalWeight) * result.spool.price
                 Text(
-                    text = stringResource(Res.string.fit_check_estimated_cost, cost.formatAsCurrency(currencyCode = selectedCurrency)),
+                    text = stringResource(Res.string.fit_check_estimated_cost, cost.recordedPrice(result.spool.currencyCode)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

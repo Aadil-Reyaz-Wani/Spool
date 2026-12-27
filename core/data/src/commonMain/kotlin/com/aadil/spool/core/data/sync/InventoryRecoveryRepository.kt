@@ -58,9 +58,9 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
                 totalWeight = s.totalWeight, currentWeight = s.currentWeight, tempNozzle = s.tempNozzle, tempBed = s.tempBed,
                 note = s.note, price = s.price, timestamp = s.timestamp, dryBaselineWeight = s.dryBaselineWeight,
                 dryBaselineTareGrams = s.dryBaselineTareGrams, lastWeighedTareGrams = s.lastWeighedTareGrams,
-                lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId)
+                lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId, currencyCode = s.currencyCode)
             val logs = snapshot.logs.map { UsageLog(spoolId = 0, title = it.title, gramsUsed = it.gramsUsed,
-                timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint,
+                timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint, currencyCode = it.currencyCode,
                 stockCovered = it.stockCovered ?: (s.lastWeighedTareGrams != null || s.lastDriedAt != null)) }
             if (dao.restore(preview.source, spool, logs) != null) InventoryRecoveryResult.Restored else InventoryRecoveryResult.Changed
         } }
@@ -116,12 +116,14 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
         }.filter { deleted || it.deletedAt == null }
         require(logs.map { it.uuid }.toSet().size == logs.size)
         fun weight(value: Double) { require(value.isFinite() && value >= 0) }
+        require(com.aadil.spool.core.model.isValidRecordedCurrency(spool.currencyCode))
         listOf(spool.totalWeight, spool.currentWeight, spool.price).forEach(::weight)
         listOfNotNull(spool.dryBaselineWeight, spool.dryBaselineTareGrams, spool.lastWeighedTareGrams).forEach(::weight)
         logs.forEach {
             Uuid.parse(it.uuid)
             require(it.ownerId == source.ownerId && it.spoolUuid == spool.uuid)
             weight(it.gramsUsed); weight(it.pricePerPrint)
+            require(isValidRecordedCurrency(it.currencyCode))
         }
         return RemoteInventorySnapshot(spool, logs)
     }

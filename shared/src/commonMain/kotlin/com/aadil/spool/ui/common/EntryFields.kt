@@ -73,6 +73,8 @@ fun EntryFields(
     onBrandValueChange: (String) -> Unit,
     onMaterialValueChange: (String) -> Unit,
     onPriceValueChange: (String) -> Unit,
+    onCurrencyChange: (String) -> Unit = {},
+    onAddedCurrencyChange: (String) -> Unit = {},
     onInitialWeightValueChange: (String) -> Unit,
     onColorNameChange: (String) -> Unit,
     onColorValueChange: (Long) -> Unit,
@@ -130,10 +132,19 @@ fun EntryFields(
             isError = isFieldsFilled,
             supportingText = stringResource(Res.string.material_error_message),
         )
+        SpoolDropDownMenu(
+            value = uiState.currencyCode ?: stringResource(Res.string.currency_unknown),
+            onValueChange = onCurrencyChange,
+            label = stringResource(Res.string.purchase_currency),
+            leadingIcon = Icons.Outlined.CurrencyExchange,
+            options = SpoolLists.currencyType,
+        )
+        Text(stringResource(Res.string.purchase_currency_explanation),
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         // Price
         Spacer(modifier = Modifier.height(Dimens.PaddingMedium))
         val placeholderPrice = 200.0
-        val formattedPlaceholderPrice = placeholderPrice.formatAsCurrency(selectedCurrency)
+        val formattedPlaceholderPrice = placeholderPrice.formatAsCurrency(uiState.currencyCode ?: "")
         SpoolOutlinedTextField(
             value = uiState.price,
             onValueChange = onPriceValueChange,
@@ -276,13 +287,20 @@ fun EntryFields(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             )
             Spacer(modifier = Modifier.height(Dimens.PaddingTiny))
+            SpoolDropDownMenu(
+                value = uiState.addedCurrencyCode ?: stringResource(Res.string.currency_unknown),
+                onValueChange = onAddedCurrencyChange,
+                label = stringResource(Res.string.purchase_currency),
+                leadingIcon = Icons.Outlined.CurrencyExchange,
+                options = SpoolLists.currencyType,
+            )
             SpoolOutlinedTextField(
                 value = uiState.addedPrice,
                 onValueChange = onAddedPriceValueChange,
                 label = stringResource(Res.string.additional_price_label),
                 isError = restockError,
                 supportingText = stringResource(Res.string.entry_invalid_restock),
-                placeholder = formattedPlaceholderPrice,
+                placeholder = placeholderPrice.formatAsCurrency(uiState.addedCurrencyCode ?: ""),
                 leadingIcon = Icons.Outlined.CurrencyExchange,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )

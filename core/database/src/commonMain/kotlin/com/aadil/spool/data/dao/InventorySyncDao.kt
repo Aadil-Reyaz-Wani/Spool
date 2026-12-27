@@ -95,7 +95,7 @@ interface InventorySyncDao {
 
     @Query("""SELECT json_object('version', 1, 'uuid', uuid, 'brand', brand, 'material', material,
         'color_name', color_name, 'color_hex', color_hex, 'total_weight', total_weight, 'current_weight', current_weight,
-        'temp_nozzle', temp_nozzle, 'temp_bed', temp_bed, 'note', note, 'price', price, 'timestamp', timestamp,
+        'temp_nozzle', temp_nozzle, 'temp_bed', temp_bed, 'note', note, 'price', price, 'currency_code', currency_code, 'timestamp', timestamp,
         'dry_baseline_weight', dry_baseline_weight, 'dry_baseline_tare_grams', dry_baseline_tare_grams,
         'last_weighed_tare_grams', last_weighed_tare_grams, 'last_dried_at', last_dried_at)
         FROM filaments WHERE owner_id = :ownerId AND uuid = :spoolUuid""")
@@ -260,7 +260,7 @@ interface InventorySyncDao {
                     note = remote.note, price = remote.price, timestamp = remote.timestamp,
                     dryBaselineWeight = remote.dryBaselineWeight, dryBaselineTareGrams = remote.dryBaselineTareGrams,
                     lastWeighedTareGrams = remote.lastWeighedTareGrams, lastDriedAt = remote.lastDriedAt,
-                    uuid = remote.uuid, ownerId = owner)
+                    uuid = remote.uuid, ownerId = owner, currencyCode = remote.currencyCode)
                 val id = if (existing == null) insertRemoteSpool(row).toInt() else {
                     updateRemoteSpool(row)
                     existing.id
@@ -273,7 +273,7 @@ interface InventorySyncDao {
                     require(previous == null || previous.spoolId == id)
                     val local = UsageLog(previous?.id ?: 0, id, log.title, log.gramsUsed, log.timestamp,
                         log.isFailure, log.pricePerPrint, log.uuid,
-                        log.stockCovered ?: (previous?.stockCovered == true || remote.lastWeighedTareGrams != null || remote.lastDriedAt != null))
+                        log.stockCovered ?: (previous?.stockCovered == true || remote.lastWeighedTareGrams != null || remote.lastDriedAt != null), currencyCode = log.currencyCode)
                     if (previous == null) insertRemoteLog(local) else updateRemoteLog(local)
                 }
             }
@@ -285,12 +285,12 @@ interface InventorySyncDao {
     fun observeConflicts(ownerId: String): Flow<List<InventoryUploadBatch>>
 
     @Query("""SELECT json_group_array(json_object('version',1,'uuid',l.uuid,'spool_uuid',f.uuid,
-        'title',l.title,'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print,'stock_covered',json(CASE WHEN l.stock_covered THEN 'true' ELSE 'false' END)))
+        'title',l.title,'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print,'currency_code',l.currency_code,'stock_covered',json(CASE WHEN l.stock_covered THEN 'true' ELSE 'false' END)))
         FROM usage_log l JOIN filaments f ON f.id=l.spoolId WHERE f.owner_id=:ownerId AND f.uuid=:uuid ORDER BY l.id""")
     suspend fun currentHistorySnapshots(ownerId: String, uuid: String): String
 
     @Query("""SELECT json_object('version',1,'uuid',l.uuid,'spool_uuid',f.uuid,'title',l.title,
-        'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print,'stock_covered',json(CASE WHEN l.stock_covered THEN 'true' ELSE 'false' END))
+        'grams_used',l.grams_used,'timestamp',l.timestamp,'is_failure',l.is_failure,'price_per_print',l.price_per_print,'currency_code',l.currency_code,'stock_covered',json(CASE WHEN l.stock_covered THEN 'true' ELSE 'false' END))
         FROM usage_log l JOIN filaments f ON f.id=l.spoolId WHERE f.owner_id=:ownerId AND l.uuid=:uuid""")
     suspend fun currentLogSnapshot(ownerId: String, uuid: String): String?
 
@@ -364,7 +364,7 @@ interface InventorySyncDao {
                     val remoteLog = remoteById[log.uuid]
                     if (remoteLog == null || remoteLog.deletedAt != null || remoteLog.title != log.title ||
                         remoteLog.gramsUsed != log.gramsUsed || remoteLog.timestamp != log.timestamp ||
-                        remoteLog.isFailure != log.isFailure || remoteLog.pricePerPrint != log.pricePerPrint) {
+                        remoteLog.isFailure != log.isFailure || remoteLog.pricePerPrint != log.pricePerPrint || remoteLog.currencyCode != log.currencyCode) {
                         queueResolution(owner, "usage_log", log.uuid, uuid, "upsert", checkNotNull(currentLogSnapshot(owner, log.uuid)), archive.createdAt)
                     }
                 }

@@ -24,6 +24,7 @@ data class RemoteInventorySpool(
     @SerialName("dry_baseline_tare_grams") val dryBaselineTareGrams: Double?,
     @SerialName("last_weighed_tare_grams") val lastWeighedTareGrams: Double?,
     @SerialName("last_dried_at") val lastDriedAt: Long?,
+    @SerialName("currency_code") val currencyCode: String? = null,
 )
 
 @Serializable
@@ -38,6 +39,7 @@ data class RemoteInventoryLog(
     @SerialName("is_failure") val isFailure: Boolean,
     @SerialName("price_per_print") val pricePerPrint: Double,
     @SerialName("stock_covered") val stockCovered: Boolean? = null,
+    @SerialName("currency_code") val currencyCode: String? = null,
 )
 
 @Serializable

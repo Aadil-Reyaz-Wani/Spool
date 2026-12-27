@@ -6,6 +6,8 @@ internal fun String.entryNumber(): Double? = trim().replace(',', '.').toDoubleOr
 private fun String.optionalNumber(): Double? = if (isBlank()) 0.0 else entryNumber()
 
 internal fun SpoolEntryUiState.validationError(isEdit: Boolean): SpoolEntryError? {
+    if (!com.aadil.spool.core.model.isValidRecordedCurrency(currencyCode)) return SpoolEntryError.INVALID_INPUT
+    if (!com.aadil.spool.core.model.isValidRecordedCurrency(addedCurrencyCode)) return SpoolEntryError.INVALID_RESTOCK
     val total = totalWeight.entryNumber()
     val remaining = if (currentWeight.isBlank() && !isEdit) total else currentWeight.entryNumber()
     val cost = price.optionalNumber()

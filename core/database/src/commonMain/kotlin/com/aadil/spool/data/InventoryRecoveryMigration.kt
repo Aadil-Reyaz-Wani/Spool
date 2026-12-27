@@ -26,15 +26,15 @@ val MIGRATION_21_22 = object : Migration(21, 22) {
     }
 }
 
-internal fun installInventoryRecovery(connection: SQLiteConnection, checkpoints: Boolean = false) {
+internal fun installInventoryRecovery(connection: SQLiteConnection, checkpoints: Boolean = false, currencies: Boolean = false) {
     // Capture the full live version before either cascade or outbox trigger can remove children.
     connection.execSQL("""CREATE TRIGGER IF NOT EXISTS recovery_spool_delete BEFORE DELETE ON filaments
         WHEN OLD.owner_id!='' AND NOT EXISTS (SELECT 1 FROM inventory_remote_apply WHERE owner_id=OLD.owner_id)
         BEGIN INSERT OR IGNORE INTO inventory_recovery_versions VALUES (
             OLD.owner_id,'deleted:device:'||OLD.uuid,'deleted_device',
-            json_object('spool',${spoolPayload("OLD")},'logs',json((SELECT json_group_array(json_object(
+            json_object('spool',${spoolPayload("OLD", currencies)},'logs',json((SELECT json_group_array(json_object(
                 'uuid',uuid,'spool_uuid',OLD.uuid,'title',title,'grams_used',grams_used,'timestamp',timestamp,
-                'is_failure',is_failure,'price_per_print',price_per_print${if (checkpoints) ", 'stock_covered',stock_covered" else ""})) FROM usage_log WHERE spoolId=OLD.id))),
+                'is_failure',is_failure,'price_per_print',price_per_print${if (checkpoints) ", 'stock_covered',stock_covered" else ""}${if (currencies) ", 'currency_code',currency_code" else ""})) FROM usage_log WHERE spoolId=OLD.id))),
             CAST((julianday('now')-2440587.5)*86400000 AS INTEGER)); END""")
 }
 

@@ -36,7 +36,7 @@ class MigrationTest {
     private val driver = BundledSQLiteDriver()
 
     @Test fun everySupportedVersionPreservesInventoryAndReopenKeepsIdentities() = runBlocking {
-        for (version in 10..23) withDatabaseFile { path ->
+        for (version in 10..24) withDatabaseFile { path ->
             createLegacy(path, version, populated = true)
             val before = snapshot(path, version)
             val database = open(path)
@@ -65,7 +65,7 @@ class MigrationTest {
             }
             assertEquals(before, snapshot(path, version), "All pre-existing fields from version $version")
             driver.open(path).use {
-                assertEquals(listOf(listOf("24")), it.rows("PRAGMA user_version"))
+                assertEquals(listOf(listOf("25")), it.rows("PRAGMA user_version"))
                 assertTrue(it.rows("PRAGMA foreign_key_check").isEmpty())
                 assertEquals(listOf(listOf("ok")), it.rows("PRAGMA integrity_check"))
             }
@@ -352,6 +352,54 @@ class MigrationTest {
         }
     }
 
+    @Test fun stalePrintCurrencyCannotRelabelCostsOrDeductStock() = runBlocking {
+        withDatabaseFile { path ->
+            val db = open(path)
+            try {
+                val dao = db.spoolDao()
+                dao.insertSpool(newSpool().copy(totalWeight=1000.0,currentWeight=1000.0,price=20.0,currencyCode="USD"))
+                val spool = dao.getAllSpools().first().single()
+                val stale = UsageLog(spoolId=spool.id,title="Stale",gramsUsed=100.0,timestamp=1,isFailure=false,pricePerPrint=2.0,currencyCode="EUR")
+                assertTrue(!dao.insertOwnedLogAndDeductWeight("", stale))
+                assertEquals(1000.0,dao.getCurrentWeight(spool.id))
+                assertTrue(dao.getSpoolUsage(spool.id).first().isEmpty())
+                assertTrue(dao.insertOwnedLogAndDeductWeight("", stale.copy(currencyCode="USD")))
+                val log = dao.getSpoolUsage(spool.id).first().single()
+                assertTrue(!dao.editLogAndRestoreCurrentWeight(log.copy(currencyCode="EUR",gramsUsed=50.0,pricePerPrint=1.0)))
+                assertEquals(log,dao.getSpoolUsage(spool.id).first().single())
+                assertEquals(900.0,dao.getCurrentWeight(spool.id))
+            } finally { db.close() }
+        }
+    }
+
+    @Test fun currencyUpgradePreservesLegacyAmountsAndFrozenRequestsThenQueuesCurrency() = runBlocking {
+        withDatabaseFile { path ->
+            createLegacy(path, 24, populated = true)
+            driver.open(path).use {
+                it.execSQL("UPDATE filaments SET owner_id='account-a' WHERE id=7")
+                it.execSQL("INSERT INTO inventory_upload_batches SELECT owner_id,uuid,'frozen-currency',0,'original bytes','[]',NULL FROM filaments WHERE id=7")
+            }
+            val before = snapshot(path, 24)
+            val db = open(path)
+            try {
+                val dao = db.spoolDao()
+                val spool = dao.getSpool(7).first()!!
+                assertNull(spool.currencyCode)
+                assertTrue(dao.getSpoolUsage(7).first().all { it.currencyCode == null })
+            } finally { db.close() }
+            assertEquals(before, snapshot(path, 24), "No rewrites or extra queue entries on migration")
+            val reopened = open(path)
+            try {
+                val dao = reopened.spoolDao()
+                val spool = dao.getSpool(7).first()!!
+                dao.updateSpool(spool.copy(currencyCode="USD"))
+                val payload = Json.parseToJsonElement(dao.pendingInventoryChanges("account-a").last().payload).jsonObject
+                assertEquals("USD", payload.getValue("currency_code").jsonPrimitive.content)
+                assertEquals("original bytes", reopened.inventorySyncDao().batch("account-a",spool.uuid)!!.request)
+            } finally { reopened.close() }
+        }
+    }
+
     private fun open(path: String) = getSpoolDatabase(Room.databaseBuilder<SpoolDatabase>(
         name = path,
         factory = { SpoolDatabaseConstructor.initialize() },
@@ -389,7 +437,7 @@ class MigrationTest {
                     val columns = entity.jsonObject["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content }
                     val fixtures = if (table == "filaments") spoolRows else logRows
                     fixtures.forEach { fixture ->
-                        val row = mapOf("owner_id" to "''") + fixture + ("uuid" to "'00000000-0000-4000-8000-${fixture.getValue("id").padStart(12, '0')}'")
+                        val row = mapOf("owner_id" to "''", "stock_covered" to "0") + fixture + ("uuid" to "'00000000-0000-4000-8000-${fixture.getValue("id").padStart(12, '0')}'")
                         connection.execSQL("INSERT INTO `$table` (${columns.joinToString { "`$it`" }}) VALUES (${columns.joinToString { row.getValue(it) }})")
                     }
                     connection.execSQL("UPDATE sqlite_sequence SET seq = ${if (table == "filaments") 900 else 1200} WHERE name = '$table'")

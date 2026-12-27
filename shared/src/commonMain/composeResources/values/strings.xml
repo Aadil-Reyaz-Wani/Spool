@@ -345,7 +345,7 @@
     <string name="weigh_in_preset_approximate">Preset empty spool weights are approximate. Use a measured custom tare for an accurate result.</string>
     <string name="dashboard_no_matches">No spools match these filters.</string>
     <string name="filters_empty">Add a spool to filter your inventory.</string>
-    <string name="currency_label">Currency</string>
+    <string name="currency_label">Default currency</string>
     <string name="about_label">About</string>
     <string name="sort_label">Sort inventory</string>
     <string name="sort_brand">Manufacturer A to Z</string>
@@ -379,4 +379,9 @@
     <string name="fit_check_remaining">%1$s g left</string>
     <string name="history_edit_action">Edit print</string>
     <string name="history_delete_action">Delete print</string>
+    <string name="currency_unknown">Currency unknown</string>
+    <string name="purchase_currency">Purchase currency</string>
+    <string name="purchase_currency_explanation">Choose the currency you paid in. Changing it does not convert the amount or change previous print costs.</string>
+    <string name="recorded_price_unknown">%1$s (currency unknown)</string>
+    <string name="recorded_price_known">%1$s %2$s</string>
 </resources>

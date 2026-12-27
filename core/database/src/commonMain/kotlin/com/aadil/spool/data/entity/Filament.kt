@@ -43,5 +43,8 @@ data class Filament(
     val lastDriedAt: Long? = null,
     val uuid: String = Uuid.random().toString(),
     @ColumnInfo(name = "owner_id", defaultValue = "''")
-    val ownerId: String = ""
+    val ownerId: String = "",
+    // NULL means the original currency was never recorded. Never infer it from Settings.
+    @ColumnInfo(name = "currency_code")
+    val currencyCode: String? = null,
 )

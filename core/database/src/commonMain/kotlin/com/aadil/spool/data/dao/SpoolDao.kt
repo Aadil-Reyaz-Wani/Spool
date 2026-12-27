@@ -25,7 +25,9 @@ interface SpoolDao {
         val spool = ownedSpool(ownerId, log.spoolId) ?: return false
         val remaining = spool.currentWeight - log.gramsUsed
         if (remaining < 0) return false
-        insertUsageLog(log.copy(stockCovered = false))
+        // A concurrent purchase-currency correction must not relabel a stale cost estimate.
+        if (log.currencyCode != spool.currencyCode) return false
+        insertUsageLog(log.copy(stockCovered = false, currencyCode = spool.currencyCode))
         deductUsageWeight(spool.id, log.gramsUsed)
         return true
     }
@@ -129,6 +131,7 @@ interface SpoolDao {
     suspend fun editLogAndRestoreCurrentWeight(usageLog: UsageLog): Boolean {
         val stored = getUsageLogById(usageLog.id).first() ?: return false
         if (stored.uuid != usageLog.uuid || stored.spoolId != usageLog.spoolId ||
+            stored.currencyCode != usageLog.currencyCode ||
             !usageLog.gramsUsed.isFinite() || usageLog.gramsUsed <= 0) return false
         val delta = usageLog.gramsUsed - stored.gramsUsed
         if (!stored.stockCovered && delta != 0.0) {
@@ -137,7 +140,7 @@ interface SpoolDao {
             adjustHistoryWeight(stored.spoolId, delta)
         }
         // An editor opened before a weigh-in cannot clear the new checkpoint.
-        updateUsageLog(usageLog.copy(stockCovered = stored.stockCovered))
+        updateUsageLog(usageLog.copy(stockCovered = stored.stockCovered, currencyCode = stored.currencyCode))
         return true
     }
 
@@ -248,9 +251,9 @@ interface SpoolDao {
     @Transaction
     suspend fun updateOwnedLog(ownerId: String, log: UsageLog, restoreWeight: Boolean): Boolean {
         val stored = ownedLog(ownerId, log.id) ?: return false
-        if (stored.uuid != log.uuid || stored.spoolId != log.spoolId) return false
+        if (stored.uuid != log.uuid || stored.spoolId != log.spoolId || stored.currencyCode != log.currencyCode) return false
         if (restoreWeight) return editLogAndRestoreCurrentWeight(log)
-        updateUsageLog(log.copy(stockCovered = stored.stockCovered))
+        updateUsageLog(log.copy(stockCovered = stored.stockCovered, currencyCode = stored.currencyCode))
         return true
     }
 

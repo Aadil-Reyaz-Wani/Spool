@@ -236,7 +236,7 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                 val isSaving by spoolEntryViewModel.isSaving.collectAsStateWithLifecycle()
                 val isLoading by spoolEntryViewModel.isLoading.collectAsStateWithLifecycle()
                 val saveCompleted by spoolEntryViewModel.saveCompleted.collectAsStateWithLifecycle()
-                LaunchedEffect(entry.id) { spoolEntryViewModel.loadSpool(entry.id) }
+                LaunchedEffect(entry.id) { spoolEntryViewModel.loadSpool(entry.id, selectedCurrency) }
                 LaunchedEffect(saveCompleted) {
                     if (saveCompleted) safePopBackStack()
                 }
@@ -254,6 +254,8 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     onPriceValueChange = { newValue ->
                         spoolEntryViewModel.update { copy(price = newValue) }
                     },
+                    onCurrencyChange = { value -> spoolEntryViewModel.update { copy(currencyCode = value) } },
+                    onAddedCurrencyChange = { value -> spoolEntryViewModel.update { copy(addedCurrencyCode = value) } },
                     onInitialWeightValueChange = { newValue ->
                         spoolEntryViewModel.update { copy(totalWeight = newValue) }
                     },

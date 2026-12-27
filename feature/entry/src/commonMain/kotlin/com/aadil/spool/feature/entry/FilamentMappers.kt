@@ -18,7 +18,9 @@ data class SpoolEntryUiState(
     val note: String = "",
     val price: String = "",
     val addedWeight: String = "",
-    val addedPrice: String = ""
+    val addedPrice: String = "",
+    val currencyCode: String? = null,
+    val addedCurrencyCode: String? = null
 )
 
 fun SpoolEntryUiState.toFilament(existing: Filament? = null): Filament {
@@ -43,7 +45,8 @@ fun SpoolEntryUiState.toFilament(existing: Filament? = null): Filament {
         tempNozzle = tempNozzle.toParseLocalizedInt() ?: 0,
         tempBed = tempBed.toParseLocalizedInt() ?: 0,
         note = note,
-        price = price.entryNumber() ?: 0.0
+        price = price.entryNumber() ?: 0.0,
+        currencyCode = currencyCode
     )
 }
 
@@ -59,6 +62,7 @@ fun Filament.toSpoolEntryUiState(): SpoolEntryUiState {
         tempNozzle = tempNozzle.toString(),
         tempBed = tempBed.toString(),
         note = note,
-        price = price.toString()
+        price = price.toString(),
+        currencyCode = currencyCode
     )
 }

@@ -66,6 +66,28 @@ class InventoryRecoveryTest {
         try { f.block() } finally { f.close(); listOf("", "-wal", "-shm").forEach { NSFileManager.defaultManager.removeItemAtPath(path + it, null) } }
     }
 
+    @Test fun savedCurrenciesSurvivePullDeletionPreviewAndRecoveryCopy() = runBlocking {
+        fixture {
+            ready()
+            val original = snapshot()
+            sync.applyRemoteSnapshot("a", original.copy(spool = original.spool.copy(currencyCode="USD"),
+                logs = original.logs.map { it.copy(currencyCode="EUR") }))
+            assertEquals("USD", sync.spoolByUuid(uuid)!!.currencyCode)
+            assertEquals("EUR", sync.logsForSpool(sync.spoolByUuid(uuid)!!.id).single().currencyCode)
+            sync.deleteRemoteSpool("a", uuid)
+            val scope = ready()
+            val preview = repository().preview(scope, sourceId)!!
+            assertEquals("USD", preview.version.spool.currencyCode)
+            assertEquals("EUR", preview.version.logs.single().currencyCode)
+            assertEquals(InventoryRecoveryResult.Restored, repository().restore(scope, preview))
+            val restored = sync.spoolByUuid(recovery.source("a",sourceId)!!.restoredUuid!!)!!
+            assertEquals("USD", restored.currencyCode)
+            assertEquals("EUR", sync.logsForSpool(restored.id).single().currencyCode)
+            val request = sync.prepare("a")!!.request
+            assertTrue(request.contains("currency_code"))
+        }
+    }
+
     @Test fun localDeletionCapturesBeforeCascadeAndPreviewIsReadOnly() = runBlocking {
         fixture {
             seedDeleted()

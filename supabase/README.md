@@ -571,3 +571,40 @@ permissions, retries the old receipt, sends the pending request, runs the six SQ
 suites and forces a failed migration to verify full rollback. Minimal Supabase auth
 functions are stubbed locally. Production schema drift, deployment locks and actual
 Play-installed app behavior still require controlled verification before release.
+
+## Purchase and print currencies (next release)
+
+Apply `20261227090617_currency_snapshots.sql` before installing currency-aware
+clients against the cloud project. This migration was applied to the Spool project on 27 December 2026. It adds nullable `currency_code` columns without
+backfilling existing inventory, changing amounts, receipts, revisions or cursors.
+New purchases store the chosen purchase currency. New prints copy it; editing a
+purchase or the default currency never relabels existing prints. Legacy currency
+remains unknown. Selecting a currency is a correction, not exchange conversion.
+
+Older clients can continue syncing legacy records and non-financial edits to new
+records. Missing currency metadata preserves the saved currency. They must update
+before changing price/capacity on a currency-aware purchase or grams/cost on a
+currency-aware print. The server rejects those writes atomically rather than
+silently repricing saved money. Print currency cannot be changed after it is known.
+Delete operations retain known print amounts/currency in the tombstone. Existing
+idempotent retries return their original receipts before new validation is applied.
+
+Room migration 24 to 25 preserves existing queue IDs and frozen request bytes and
+reinstalls outbox/recovery triggers with currency fields. Recovery copies and
+conflict snapshots preserve currency independently for the purchase and each print.
+Amounts and derived rates still use the existing `Double` representation; decimal
+money arithmetic and explicit unknown/free price semantics are separate work.
+
+Run the populated local upgrade rehearsal and existing SQL suites without a live
+project using an installed PGlite module:
+
+```sh
+node supabase/tests/run_currency_snapshot_upgrade.mjs /path/to/pglite/dist/index.js
+```
+
+Deployment verification on 27 December 2026: existing cloud row fingerprints,
+receipts, revisions/cursors and access policies were unchanged after migration.
+All seven live rollback-only SQL suites passed. The connected Android phone passed
+purchase/print currency, legacy unknown currency, offline persistence, automatic
+background upload after reconnect, and cloud Recovery currency checks. Test rolls
+were removed through normal deletion. No two-device or iOS UI pass is claimed.

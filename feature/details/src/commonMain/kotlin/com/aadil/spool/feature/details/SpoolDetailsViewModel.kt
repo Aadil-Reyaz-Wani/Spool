@@ -124,6 +124,7 @@ open class SpoolDetailsViewModel(
                     spoolId = id,
                     gramsUsed = parsedDeductedWeight,
                     pricePerPrint = pricePerGram * parsedDeductedWeight,
+                    currencyCode = if (existingLog != null) existingLog.currencyCode else filament.currencyCode,
                 )
                 val applied = if (currentState.id == 0) {
                     spoolRepository.insertLogAndDeductWeight(newUsageLog)

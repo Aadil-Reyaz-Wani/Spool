@@ -159,6 +159,7 @@ class InventoryConflictResolver(
         put("version", 1); put("uuid", log.uuid); put("spool_uuid", log.spoolUuid)
         put("title", log.title); put("grams_used", log.gramsUsed); put("timestamp", log.timestamp)
         put("is_failure", log.isFailure); put("price_per_print", log.pricePerPrint)
+        put("currency_code", log.currencyCode?.let(::JsonPrimitive) ?: JsonNull)
         log.stockCovered?.let { put("stock_covered", it) }
     }.toString()
 }

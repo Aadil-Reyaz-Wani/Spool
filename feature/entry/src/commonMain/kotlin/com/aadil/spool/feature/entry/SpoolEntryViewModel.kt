@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aadil.spool.core.data.repository.SpoolRepository
+import com.aadil.spool.core.data.repository.CurrencyPreferencesRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,7 @@ import kotlinx.serialization.json.Json
 open class SpoolEntryViewModel(
     private val spoolRepository: SpoolRepository,
     private val savedStateHandle: SavedStateHandle,
+    private val currencyPreferences: CurrencyPreferencesRepository? = null,
 ) : ViewModel() {
     private val json = Json { ignoreUnknownKeys = true }
     private val restoredDraft = savedStateHandle.get<String>("draft")?.let {
@@ -42,15 +44,18 @@ open class SpoolEntryViewModel(
         _error.value = null
     }
 
-    fun loadSpool(id: Int) {
+    fun loadSpool(id: Int, defaultCurrency: String? = null) {
         if (loadedFor == id || _isLoading.value || saveCompleted.value) return
-        if (id == 0) {
-            loadedFor = id
-            return
-        }
         _isLoading.value = true
         viewModelScope.launch {
             try {
+                // Read the persisted default, not Settings' temporary startup placeholder.
+                val currency = currencyPreferences?.currencyCodeFlow?.first() ?: defaultCurrency
+                if (id == 0) {
+                    if (restoredDraft == null) setDraft(_spoolEntryUiState.value.copy(currencyCode = currency))
+                    loadedFor = id
+                    return@launch
+                }
                 val spool = spoolRepository.getSpoolStream(id).first()
                 if (spool == null) {
                     _error.value = SpoolEntryError.LOAD_FAILED
@@ -58,7 +63,7 @@ open class SpoolEntryViewModel(
                     // Reload the record after process death, but retain the user's saved draft.
                     if (restoredDraft?.id != id) {
                         val baseline = spool.toSpoolEntryUiState()
-                        setDraft(baseline)
+                        setDraft(baseline.copy(addedCurrencyCode = currency))
                         savedStateHandle["editBaseline"] = json.encodeToString(baseline)
                     }
                     loadedFor = id
@@ -111,7 +116,7 @@ open class SpoolEntryViewModel(
                             brand = edited.brand, material = edited.material,
                             colorName = edited.colorName, colorHex = edited.colorHex,
                             totalWeight = extraWeight, currentWeight = extraWeight,
-                            price = extraPrice, tempNozzle = edited.tempNozzle,
+                            price = extraPrice, currencyCode = state.addedCurrencyCode, tempNozzle = edited.tempNozzle,
                             tempBed = edited.tempBed, note = "",
                         )
                         val uuid = savedStateHandle.get<String>("restockUuid") ?: fresh.uuid.also {

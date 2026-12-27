@@ -112,6 +112,20 @@ class InventoryConflictResolverTest {
         }
     }
 
+    @Test fun localChoiceIncludesCurrencyOnlyChangesInTheConditionalDelta() = runBlocking {
+        withDatabase {
+            val original = sync.logByUuid(originalLog)!!
+            dao.updateUsageLog(original.copy(currencyCode="USD"))
+            assertEquals(InventoryConflictResolveResult.Resolved, resolver().resolve(review(), InventoryConflictChoice.Local))
+            val request = Json.parseToJsonElement(sync.batch("a",uuid)!!.request).jsonObject
+            val logs = request.getValue("p_logs").jsonArray.map { it.jsonObject }
+            val changed = logs.single { it.getValue("uuid").jsonPrimitive.content == originalLog }
+            assertEquals("USD",changed.getValue("payload").jsonObject.getValue("currency_code").jsonPrimitive.content)
+            assertEquals("USD",sync.logByUuid(originalLog)!!.currencyCode)
+            assertTrue(sync.resolutions("a").single().localSnapshot.contains("USD"))
+        }
+    }
+
     @Test fun localChoiceBuildsFreshConditionalDeltaForTheEntireChosenHistory() = runBlocking {
         withDatabase {
             val review = review()

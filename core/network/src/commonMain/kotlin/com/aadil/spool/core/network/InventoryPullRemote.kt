@@ -82,6 +82,7 @@ internal fun validateInventorySnapshot(snapshot: RemoteInventorySnapshot, ownerI
     require(spool.ownerId == ownerId && spool.revision > 0)
     Uuid.parse(spool.uuid)
     fun weight(value: Double) { require(value.isFinite() && value >= 0) }
+    require(com.aadil.spool.core.model.isValidRecordedCurrency(spool.currencyCode))
     listOf(spool.totalWeight, spool.currentWeight, spool.price).forEach(::weight)
     listOfNotNull(spool.dryBaselineWeight, spool.dryBaselineTareGrams, spool.lastWeighedTareGrams).forEach(::weight)
     require(snapshot.logs.map { it.uuid }.toSet().size == snapshot.logs.size)
@@ -90,5 +91,6 @@ internal fun validateInventorySnapshot(snapshot: RemoteInventorySnapshot, ownerI
         require(log.ownerId == ownerId && log.spoolUuid == spool.uuid)
         weight(log.gramsUsed)
         weight(log.pricePerPrint)
+        require(com.aadil.spool.core.model.isValidRecordedCurrency(log.currencyCode))
     }
 }

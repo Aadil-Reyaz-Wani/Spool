@@ -49,7 +49,7 @@ import com.aadil.spool.ui.components.InputAlertDialog
 import com.aadil.spool.ui.components.SpoolTag
 import com.aadil.spool.feature.details.PrintObjectUiState
 import com.aadil.spool.ui.theme.Dimens
-import com.aadil.spool.utils.formatAsCurrency
+import com.aadil.spool.utils.recordedPrice
 import com.aadil.spool.utils.formatToInternationalStandard
 import com.aadil.spool.utils.toReadableDate
 
@@ -124,7 +124,8 @@ fun PrintHistoryScreen(
                         onConfirm = { weight -> onConfirm(log.spoolId, weight) },
                         onCheckedChange = onCheckedChange,
                         isPrintErrorState = isPrintErrorState,
-                        selectedCurrency = selectedCurrency
+                        selectedCurrency = selectedCurrency,
+                        currencyCode = log.currencyCode,
                     )
                 }
             }
@@ -149,6 +150,7 @@ fun PrintItemViewCard(
     onCheckedChange: (Boolean) -> Unit,
     isPrintErrorState: String?,
     selectedCurrency: String,
+    currencyCode: String? = null,
 ) {
     Card(
         modifier = modifier,
@@ -219,15 +221,13 @@ fun PrintItemViewCard(
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Bold
                 )
-                if (price > 0) {
-                    Spacer(modifier = Modifier.width(Dimens.HeightOrWidth))
-                    val priceWithCurrency = price.formatAsCurrency(currencyCode = selectedCurrency)
-                    Text(
-                        text = "($priceWithCurrency)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+            }
+            if (price > 0) {
+                Text(
+                    text = price.recordedPrice(currencyCode),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             Spacer(modifier = Modifier.height(Dimens.HeightOrWidth))
             HorizontalDivider(modifier = Modifier.height(Dimens.PaddingMedium))

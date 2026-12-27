@@ -37,5 +37,7 @@ data class UsageLog(
     val uuid: String = Uuid.random().toString(),
     // Once a stock correction covers this print, changing history must not undo that reading.
     @ColumnInfo(name = "stock_covered", defaultValue = "0")
-    val stockCovered: Boolean = false
+    val stockCovered: Boolean = false,
+    @ColumnInfo(name = "currency_code")
+    val currencyCode: String? = null,
 )

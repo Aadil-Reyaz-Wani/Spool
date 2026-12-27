@@ -8,7 +8,7 @@ import androidx.compose.runtime.Composable
 import com.aadil.spool.core.model.RemoteInventoryLog
 import com.aadil.spool.core.model.RemoteInventorySpool
 import com.aadil.spool.ui.theme.Dimens
-import com.aadil.spool.utils.formatAsCurrency
+import com.aadil.spool.utils.recordedPrice
 import com.aadil.spool.utils.toReadableDate
 import org.jetbrains.compose.resources.stringResource
 import spool.shared.generated.resources.*
@@ -25,7 +25,7 @@ internal fun inventoryVersionFields(spool: RemoteInventorySpool, currency: Strin
         stringResource(Res.string.conflict_color_code) to spool.colorHex.toULong().toString(16),
         stringResource(Res.string.conflict_capacity) to grams(spool.totalWeight),
         stringResource(Res.string.conflict_weight) to grams(spool.currentWeight),
-        stringResource(Res.string.conflict_price) to spool.price.formatAsCurrency(currency),
+        stringResource(Res.string.conflict_price) to spool.price.recordedPrice(spool.currencyCode),
         stringResource(Res.string.conflict_nozzle) to temperature(spool.tempNozzle),
         stringResource(Res.string.conflict_bed) to temperature(spool.tempBed),
         stringResource(Res.string.conflict_notes) to spool.note.ifBlank { empty },
@@ -43,7 +43,7 @@ internal fun InventoryPrintVersion(log: RemoteInventoryLog, currency: String) {
         Text(log.title.ifBlank { stringResource(Res.string.conflict_untitled_print) }, style = MaterialTheme.typography.titleMedium)
         Text(stringResource(if (log.deletedAt != null) Res.string.conflict_deleted else Res.string.conflict_available), style = MaterialTheme.typography.bodyMedium)
         Text(stringResource(if (log.isFailure) Res.string.conflict_failure else Res.string.conflict_success), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(Res.string.conflict_print_values, stringResource(Res.string.conflict_grams, log.gramsUsed.toString()), log.pricePerPrint.formatAsCurrency(currency)), style = MaterialTheme.typography.bodyMedium)
+        Text(stringResource(Res.string.conflict_print_values, stringResource(Res.string.conflict_grams, log.gramsUsed.toString()), log.pricePerPrint.recordedPrice(log.currencyCode)), style = MaterialTheme.typography.bodyMedium)
         Text(log.timestamp.toReadableDate(), style = MaterialTheme.typography.bodySmall)
     }
 }
