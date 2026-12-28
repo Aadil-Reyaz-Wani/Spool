@@ -23,6 +23,7 @@ import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.stringWithContentsOfFile
 import platform.posix.getenv
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
@@ -36,7 +37,7 @@ class MigrationTest {
     private val driver = BundledSQLiteDriver()
 
     @Test fun everySupportedVersionPreservesInventoryAndReopenKeepsIdentities() = runBlocking {
-        for (version in 10..24) withDatabaseFile { path ->
+        for (version in 10..25) withDatabaseFile { path ->
             createLegacy(path, version, populated = true)
             val before = snapshot(path, version)
             val database = open(path)
@@ -65,7 +66,7 @@ class MigrationTest {
             }
             assertEquals(before, snapshot(path, version), "All pre-existing fields from version $version")
             driver.open(path).use {
-                assertEquals(listOf(listOf("25")), it.rows("PRAGMA user_version"))
+                assertEquals(listOf(listOf("26")), it.rows("PRAGMA user_version"))
                 assertTrue(it.rows("PRAGMA foreign_key_check").isEmpty())
                 assertEquals(listOf(listOf("ok")), it.rows("PRAGMA integrity_check"))
             }
@@ -352,6 +353,52 @@ class MigrationTest {
         }
     }
 
+    @Test fun archiveAndRestoreAreOwnedAtomicAndKeepStockHistoryAndCurrency() = runBlocking {
+        withDatabaseFile { path ->
+            val db = open(path)
+            try {
+                val dao = db.spoolDao()
+                dao.insertSpool(newSpool().copy(ownerId="a",currentWeight=1000.0,totalWeight=1000.0,currencyCode="USD"))
+                val original = dao.getOwnedSpools("a").first().single()
+                val usage = UsageLog(spoolId=original.id,title="Keep",gramsUsed=100.0,timestamp=1,isFailure=false,pricePerPrint=2.0,currencyCode="USD")
+                assertTrue(dao.insertOwnedLogAndDeductWeight("a",usage))
+                val current = dao.getOwnedSpools("a").first().single()
+                val history = dao.getSpoolUsage(current.id).first()
+                assertFalse(dao.setOwnedArchived("b",current,true,123))
+                assertTrue(dao.setOwnedArchived("a",current,true,123))
+                val archived = dao.getOwnedSpools("a").first().single()
+                assertEquals(current.copy(archivedAt=123),archived)
+                assertEquals(history,dao.getSpoolUsage(current.id).first())
+                assertFalse(dao.insertOwnedLogAndDeductWeight("a",usage.copy(uuid="new-print")))
+                assertFalse(dao.updateOwnedSpoolFromDraft("a",current,current))
+                assertFalse(dao.setOwnedArchived("a",current,false,124),"Stale editor cannot restore")
+                assertEquals(900.0,dao.getCurrentWeight(current.id))
+                val queued = dao.pendingInventoryChanges("a").last()
+                assertEquals("123",Json.parseToJsonElement(queued.payload).jsonObject.getValue("archived_at").jsonPrimitive.content)
+                assertTrue(dao.setOwnedArchived("a",archived,false,124))
+                assertEquals(current,dao.getOwnedSpools("a").first().single())
+                assertEquals(history,dao.getSpoolUsage(current.id).first())
+                assertTrue(dao.insertOwnedLogAndDeductWeight("a",usage.copy(uuid="new-print")))
+            } finally { db.close() }
+        }
+    }
+
+    @Test fun archiveUpgradePreservesInventoryAndFrozenQueueBytes() = runBlocking {
+        withDatabaseFile { path ->
+            createLegacy(path,25,populated=true)
+            driver.open(path).use {
+                it.execSQL("UPDATE filaments SET owner_id='a' WHERE id=7")
+                it.execSQL("INSERT INTO inventory_upload_batches SELECT owner_id,uuid,'frozen-archive',0,'unchanged request','[]',NULL FROM filaments WHERE id=7")
+            }
+            val before=snapshot(path,25)
+            val db=open(path)
+            try {
+                assertTrue(db.spoolDao().getAllSpools().first().all { it.archivedAt==null })
+            } finally { db.close() }
+            assertEquals(before,snapshot(path,25))
+        }
+    }
+
     @Test fun stalePrintCurrencyCannotRelabelCostsOrDeductStock() = runBlocking {
         withDatabaseFile { path ->
             val db = open(path)
@@ -437,7 +484,7 @@ class MigrationTest {
                     val columns = entity.jsonObject["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content }
                     val fixtures = if (table == "filaments") spoolRows else logRows
                     fixtures.forEach { fixture ->
-                        val row = mapOf("owner_id" to "''", "stock_covered" to "0") + fixture + ("uuid" to "'00000000-0000-4000-8000-${fixture.getValue("id").padStart(12, '0')}'")
+                        val row = mapOf("owner_id" to "''", "stock_covered" to "0", "currency_code" to "NULL") + fixture + ("uuid" to "'00000000-0000-4000-8000-${fixture.getValue("id").padStart(12, '0')}'")
                         connection.execSQL("INSERT INTO `$table` (${columns.joinToString { "`$it`" }}) VALUES (${columns.joinToString { row.getValue(it) }})")
                     }
                     connection.execSQL("UPDATE sqlite_sequence SET seq = ${if (table == "filaments") 900 else 1200} WHERE name = '$table'")

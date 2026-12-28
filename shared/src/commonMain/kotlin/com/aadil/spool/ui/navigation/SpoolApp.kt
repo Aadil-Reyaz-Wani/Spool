@@ -73,12 +73,15 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
     val spoolDetails by spoolDetailsViewModel.spoolDetails.collectAsStateWithLifecycle()
     val spoolDeletionCompleted by spoolDetailsViewModel.deleteCompleted.collectAsStateWithLifecycle()
     val spoolDeletionFailed by spoolDetailsViewModel.deleteError.collectAsStateWithLifecycle()
+    val archiveBusy by spoolDetailsViewModel.archiveBusy.collectAsStateWithLifecycle()
+    val archiveError by spoolDetailsViewModel.archiveError.collectAsStateWithLifecycle()
     val printUiState by spoolDetailsViewModel.printObjectUiState.collectAsStateWithLifecycle()
     val printError by spoolDetailsViewModel.isError.collectAsStateWithLifecycle()
     val isPrintErrorState = when (printError) {
         "INSUFFICIENT_STOCK" -> stringResource(Res.string.print_insufficient_stock)
         "REQUIRED_FIELDS" -> stringResource(Res.string.print_required_fields)
         "SAVE_FAILED" -> stringResource(Res.string.print_save_failed)
+        "ARCHIVED_ROLL" -> stringResource(Res.string.archive_restore_before_print)
         else -> null
     }
 
@@ -107,7 +110,9 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
     // It safely removes the screens from the backstack when the back button is pressed.
     // without the crash if the user presses the back button twice.
     val safePopBackStack: () -> Unit = {
-        if (!deletionPending && backStack.size > 1) {
+        if (!deletionPending && backStack.lastOrNull() == Routes.Dashboard && dashboardState.showArchived) {
+            dashboardViewModel.showArchived(false)
+        } else if (!deletionPending && backStack.size > 1) {
             backStack.removeLastOrNull()
         }
     }
@@ -172,7 +177,8 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
 
             // Dashboard Screen Entry
             entry<Routes.Dashboard> {
-                PlatformBackHandler(enabled = backStack.size == 1)
+                PlatformBackHandler(enabled = backStack.size == 1,
+                    onBack = if (dashboardState.showArchived) ({ dashboardViewModel.showArchived(false) }) else null)
 
                 DashboardScreen(
                     onFabClick = {
@@ -196,6 +202,8 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     onCurrencyStringClick = { currencyCode ->
                         spoolSettingsViewModel.saveCurrency(currencyCode)
                     },
+                    showArchived = dashboardState.showArchived,
+                    onArchiveModeChange = dashboardViewModel::showArchived,
                     filters = dashboardState.filters,
                     isLoading = !dashboardState.loaded,
                     sort = dashboardState.sort,
@@ -308,6 +316,9 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     spoolDetails = spoolDetails,
                     historyCount = spoolPrintUsageHistoryDetails.count { it.spoolId == entry.id },
                     deletionFailed = spoolDeletionFailed,
+                    archiveBusy = archiveBusy,
+                    archiveError = archiveError,
+                    onArchiveChange = { archived -> spoolDetailsViewModel.setArchived(spoolDetails, archived) },
                     navigateUp = {
                         safePopBackStack()
                     },

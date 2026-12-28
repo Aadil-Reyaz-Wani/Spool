@@ -66,6 +66,28 @@ class InventoryRecoveryTest {
         try { f.block() } finally { f.close(); listOf("", "-wal", "-shm").forEach { NSFileManager.defaultManager.removeItemAtPath(path + it, null) } }
     }
 
+    @Test fun archiveSurvivesCloudApplyDeletionAndRecoveryCopy() = runBlocking {
+        fixture {
+            ready()
+            val original=snapshot()
+            sync.applyRemoteSnapshot("a",original.copy(spool=original.spool.copy(archivedAt=123)))
+            val archived=sync.spoolByUuid(uuid)!!
+            assertEquals(123L,archived.archivedAt)
+            sync.deleteRemoteSpool("a",uuid)
+            val scope=ready()
+            val preview=repository().preview(scope,sourceId)!!
+            assertEquals(123L,preview.version.spool.archivedAt)
+            assertEquals(InventoryRecoveryResult.Restored,repository().restore(scope,preview))
+            val copy=sync.spoolByUuid(recovery.source("a",sourceId)!!.restoredUuid!!)!!
+            assertEquals(123L,copy.archivedAt)
+            assertEquals(archived.currentWeight,copy.currentWeight)
+            assertEquals("123",Json.parseToJsonElement(sync.currentSpoolSnapshot("a",copy.uuid)!!).jsonObject.getValue("archived_at").jsonPrimitive.content)
+            assertTrue(db.spoolDao().setOwnedArchived("a",copy,false,124))
+            assertNull(sync.spoolByUuid(copy.uuid)!!.archivedAt)
+            assertEquals(original.logs.size,sync.logsForSpool(copy.id).size)
+        }
+    }
+
     @Test fun savedCurrenciesSurvivePullDeletionPreviewAndRecoveryCopy() = runBlocking {
         fixture {
             ready()

@@ -138,6 +138,10 @@ try {
     assert.ok(saved.logs[0].deleted_at);
     console.log('PASS deletion preserves recorded money and cannot silently reprice tombstones');
     await db.exec('reset role;');
+    for (const later of readdirSync(root+'migrations').filter(n=>n.endsWith('.sql') && n>target).sort()) {
+        await db.exec(readFileSync(root+'migrations/'+later,'utf8'));
+        console.log('PASS later migration '+later);
+    }
     for (const name of readdirSync(root+'tests').filter(n=>n.endsWith('.sql')).sort()) {
         await query(db, "select set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claims','{}',false)");
         await db.exec(readFileSync(root+'tests/'+name,'utf8'));

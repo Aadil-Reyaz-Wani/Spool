@@ -22,6 +22,7 @@ import androidx.compose.material.icons.automirrored.outlined.Help
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.outlined.AddTask
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.CurrencyExchange
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.Info
@@ -97,6 +98,8 @@ fun DashboardScreen(
     onAccountClick: () -> Unit = {},
     onPrivacyClick: () -> Unit = {},
     guestInventoryCount: Int = 0,
+    showArchived: Boolean = false,
+    onArchiveModeChange: (Boolean) -> Unit = {},
 ) {
 
     var showBottomSheet by rememberSaveable { mutableStateOf(false) }
@@ -109,9 +112,9 @@ fun DashboardScreen(
         modifier = modifier,
         topBar = {
             SpoolAppBar(
-                title = stringResource(Res.string.dashboard_title),
-                canNavigateBack = false,
-                navigateUp = {},
+                title = stringResource(if (showArchived) Res.string.archived_rolls else Res.string.dashboard_title),
+                canNavigateBack = showArchived,
+                navigateUp = { onArchiveModeChange(false) },
                 modifier = modifier,
                 isDashboardScreen = true,
                 onSettingsClick = { isSettingsMenuExpanded = !isSettingsMenuExpanded },
@@ -145,14 +148,16 @@ fun DashboardScreen(
                             isSettingsMenuExpanded = false
                             onPrivacyClick()
                         },
-                        onFitCheckClick = onFitCheckClick
+                        onFitCheckClick = onFitCheckClick,
+                        showArchived = showArchived,
+                        onArchiveModeChange = onArchiveModeChange,
                     )
                 },
                 isSettingsMenuExpanded = isSettingsMenuExpanded
             )
         },
         floatingActionButton = {
-            FloatingActionButton(
+            if (!showArchived) FloatingActionButton(
                 onClick = onFabClick,
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -224,7 +229,7 @@ fun DashboardScreen(
                 if (isLoading) {
                     CircularProgressIndicator()
                 } else GhostCard(
-                    text = stringResource(if (filters.active) Res.string.dashboard_no_matches else Res.string.dashboard_empty),
+                    text = stringResource(if (filters.active) Res.string.dashboard_no_matches else if (showArchived) Res.string.archive_empty else Res.string.dashboard_empty),
                     icon = Icons.Outlined.AddTask,
                     modifier = Modifier.padding(Dimens.PaddingMedium)
                 )
@@ -371,6 +376,8 @@ fun DropdownMenuWithDetails(
     onFitCheckClick: () -> Unit = {},
     onAccountClick: () -> Unit = {},
     onPrivacyClick: () -> Unit = {},
+    showArchived: Boolean = false,
+    onArchiveModeChange: (Boolean) -> Unit = {},
 ) {
     DropdownMenu(
         expanded = expanded,
@@ -390,6 +397,11 @@ fun DropdownMenuWithDetails(
                 onDismissRequest()
                 onFitCheckClick()
             }
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(if (showArchived) Res.string.active_inventory else Res.string.archived_rolls)) },
+            trailingIcon = { Icon(Icons.Outlined.Archive, contentDescription = null) },
+            onClick = { onDismissRequest(); onArchiveModeChange(!showArchived) }
         )
         DropdownMenuItem(
             text = { Text(stringResource(Res.string.filter_by_label)) },

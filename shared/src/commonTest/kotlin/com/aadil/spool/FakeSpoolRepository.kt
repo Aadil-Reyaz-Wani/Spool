@@ -36,6 +36,12 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
         if (newRoll != null && spools.value.none { it.uuid == newRoll.uuid }) insertSpool(newRoll)
         return true
     }
+    override suspend fun setArchived(expected: Filament, archived: Boolean): Boolean {
+        if (spools.value.find { it.id == expected.id } != expected) return false
+        beforeWrite()
+        spools.value = spools.value.map { if (it.id == expected.id) it.copy(archivedAt = if (archived) 123L else null) else it }
+        return true
+    }
     override suspend fun deleteSpool(filament: Filament) { spools.value = spools.value.filterNot { it.id == filament.id } }
     override suspend fun getCurrentWeight(id: Int) = spools.value.first { it.id == id }.currentWeight
     override suspend fun updateCurrentWeight(id: Int, currentWeight: Double) {

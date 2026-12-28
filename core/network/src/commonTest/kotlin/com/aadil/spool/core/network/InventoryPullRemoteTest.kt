@@ -33,6 +33,15 @@ class InventoryPullRemoteTest {
     private fun page() = InventoryPullPage(owner, 0, 2, false, snapshot())
     private fun body(page: InventoryPullPage = page()) = Json.encodeToString(InventoryPullPage.serializer(), page)
 
+    @Test fun archiveMetadataSupportsLegacyAndRejectsNegativeTimestamps() {
+        val original=snapshot()
+        validateInventorySnapshot(original,owner)
+        val archived=original.copy(spool=original.spool.copy(archivedAt=123))
+        validateInventorySnapshot(archived,owner)
+        assertEquals(123L,Json.decodeFromString<RemoteInventorySnapshot>(Json.encodeToString(archived)).spool.archivedAt)
+        assertFailsWith<IllegalArgumentException> { validateInventorySnapshot(original.copy(spool=original.spool.copy(archivedAt=-1)),owner) }
+    }
+
     @Test fun currencySnapshotsKeepIndependentCodesAndRejectMalformedMetadata() {
         val legacy = snapshot()
         validateInventorySnapshot(legacy, owner)

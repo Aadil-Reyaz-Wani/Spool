@@ -108,6 +108,10 @@ async function upgrade() {
         console.log('PASS previous-client pull and RPC-only access to checkpoint field');
         await db.exec('reset role;');
         await query(db, "select set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claims','{}',false)");
+        for (const later of readdirSync(root+'migrations').filter(n=>n.endsWith('.sql') && n>target).sort()) {
+            await db.exec(readFileSync(root+'migrations/'+later,'utf8'));
+            console.log('PASS later migration '+later);
+        }
         for (const name of readdirSync(root + 'tests').filter(name => name.endsWith('.sql')).sort()) {
             await db.exec(readFileSync(root + 'tests/' + name, 'utf8'));
             console.log('PASS SQL regression suite: ' + name);

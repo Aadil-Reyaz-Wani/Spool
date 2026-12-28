@@ -80,6 +80,23 @@ open class SpoolDetailsViewModel(
             initialValue = emptyFilament
         )
 
+    private val _archiveBusy = MutableStateFlow(false)
+    val archiveBusy = _archiveBusy.asStateFlow()
+    private val _archiveError = MutableStateFlow(false)
+    val archiveError = _archiveError.asStateFlow()
+
+    fun setArchived(expected: Filament, archived: Boolean) {
+        if (deleting || _archiveBusy.value || expected.id == 0) return
+        _archiveBusy.value = true
+        _archiveError.value = false
+        viewModelScope.launch {
+            try { _archiveError.value = !spoolRepository.setArchived(expected, archived) }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _archiveError.value = true }
+            finally { _archiveBusy.value = false }
+        }
+    }
+
     private val _deleteCompleted = MutableStateFlow(false)
     val deleteCompleted = _deleteCompleted.asStateFlow()
     private val _deleteError = MutableStateFlow(false)
@@ -87,7 +104,7 @@ open class SpoolDetailsViewModel(
     private var deleting = false
 
     fun deleteSpool(filament: Filament) {
-        if (deleting) return
+        if (deleting || _archiveBusy.value) return
         deleting = true
         _deleteError.value = false
         viewModelScope.launch {
@@ -116,6 +133,10 @@ open class SpoolDetailsViewModel(
         viewModelScope.launch {
             try {
                 val filament = spoolRepository.getSpoolStream(id).first() ?: return@launch
+                if (filament.archivedAt != null && currentState.id == 0) {
+                    _isError.value = "ARCHIVED_ROLL"
+                    return@launch
+                }
                 val existingLog = currentState.existingLog
                 val pricePerGram = if (existingLog != null && existingLog.gramsUsed > 0) {
                     existingLog.pricePerPrint / existingLog.gramsUsed
@@ -162,6 +183,7 @@ open class SpoolDetailsViewModel(
     }
 
     fun loadSpool(id: Int) {
+        _archiveError.value = false
         _deleteCompleted.value = false
         _deleteError.value = false
         _idTrigger.value = id

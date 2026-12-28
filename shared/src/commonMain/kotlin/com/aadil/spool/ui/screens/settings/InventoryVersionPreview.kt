@@ -19,6 +19,7 @@ internal fun inventoryVersionFields(spool: RemoteInventorySpool, currency: Strin
     @Composable fun grams(value: Double?) = value?.let { stringResource(Res.string.conflict_grams, it.toString()) } ?: empty
     @Composable fun temperature(value: Int) = stringResource(Res.string.conflict_temperature, value)
     return listOf(
+        stringResource(Res.string.archive_status) to stringResource(if (spool.archivedAt == null) Res.string.archive_active else Res.string.archive_archived),
         stringResource(Res.string.conflict_brand) to spool.brand.ifBlank { empty },
         stringResource(Res.string.conflict_material) to spool.material.ifBlank { empty },
         stringResource(Res.string.conflict_color) to spool.colorName.ifBlank { empty },

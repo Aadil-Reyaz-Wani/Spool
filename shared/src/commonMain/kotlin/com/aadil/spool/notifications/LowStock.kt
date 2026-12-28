@@ -55,7 +55,7 @@ suspend fun runLowStockCheck(
         val epochDay = local.date.toEpochDays().toLong()
 
         val configs = alertRepository.spoolConfigs().first()
-        val stocks = spoolRepository.getAllSpools().first().map {
+        val stocks = spoolRepository.getAllSpools().first().filter { it.archivedAt == null }.map {
             SpoolStock(it.id, "${it.brand} ${it.colorName}", it.currentWeight, it.totalWeight)
         }
 

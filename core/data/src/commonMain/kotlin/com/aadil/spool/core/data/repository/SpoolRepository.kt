@@ -21,6 +21,7 @@ interface SpoolRepository {
     suspend fun updateSpool(filament: Filament)
     suspend fun updateSpoolFromDraft(filament: Filament, expected: Filament, newRoll: Filament? = null): Boolean
     suspend fun deleteSpool(filament: Filament)
+    suspend fun setArchived(expected: Filament, archived: Boolean): Boolean = false
 
     suspend fun getCurrentWeight(id: Int): Double
     suspend fun getCurrentWeightStream(id: Int): Double = getCurrentWeight(id)
@@ -99,6 +100,9 @@ class DefaultSpoolRepository(
         spoolDao.updateOwnedSpoolFromDraft(ownerId, filament, expected, newRoll).also { applied ->
             if (applied && newRoll != null) analytics?.record(UsageEvent.SpoolCreated)
         }
+    }
+    override suspend fun setArchived(expected: Filament, archived: Boolean): Boolean = active(false) {
+        spoolDao.setOwnedArchived(ownerId, expected, archived, com.aadil.spool.core.model.currentTimeMillis())
     }
     override suspend fun deleteSpool(filament: Filament) = write { spoolDao.deleteOwnedSpool(ownerId, filament) }
     override suspend fun getCurrentWeight(id: Int): Double = active(0.0) { spoolDao.ownedSpool(ownerId, id)?.currentWeight ?: 0.0 }

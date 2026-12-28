@@ -23,6 +23,7 @@ interface SpoolDao {
     suspend fun insertOwnedLogAndDeductWeight(ownerId: String, log: UsageLog): Boolean {
         if (log.id != 0 || !log.gramsUsed.isFinite() || log.gramsUsed <= 0) return false
         val spool = ownedSpool(ownerId, log.spoolId) ?: return false
+        if (spool.archivedAt != null) return false
         val remaining = spool.currentWeight - log.gramsUsed
         if (remaining < 0) return false
         // A concurrent purchase-currency correction must not relabel a stale cost estimate.
@@ -192,18 +193,27 @@ interface SpoolDao {
     suspend fun updateOwnedSpool(ownerId: String, filament: Filament) {
         val stored = ownedSpool(ownerId, filament.id) ?: return
         if (filament.ownerId != ownerId || stored.uuid != filament.uuid) return
-        updateSpool(filament)
+        updateSpool(filament.copy(archivedAt = stored.archivedAt))
         if (filament.currentWeight != stored.currentWeight) coverHistory(stored.id)
     }
 
     @Transaction
     suspend fun updateOwnedSpoolFromDraft(ownerId: String, filament: Filament, expected: Filament, newRoll: Filament? = null): Boolean {
         val stored = ownedSpool(ownerId, filament.id) ?: return false
-        if (stored != expected || filament.ownerId != ownerId || filament.uuid != stored.uuid) return false
+        if (stored.archivedAt != null || stored != expected || filament.ownerId != ownerId || filament.uuid != stored.uuid) return false
         if (newRoll != null && (newRoll.id != 0 || newRoll.uuid == stored.uuid)) return false
         updateSpool(filament)
         if (filament.currentWeight != stored.currentWeight) coverHistory(stored.id)
         if (newRoll != null) insertOwnedSpool(ownerId, newRoll)
+        return true
+    }
+
+    @Transaction
+    suspend fun setOwnedArchived(ownerId: String, expected: Filament, archived: Boolean, at: Long): Boolean {
+        val stored = ownedSpool(ownerId, expected.id) ?: return false
+        if (stored != expected || expected.ownerId != ownerId || at < 0) return false
+        if ((stored.archivedAt != null) == archived) return true
+        updateSpool(stored.copy(archivedAt = if (archived) at else null))
         return true
     }
 

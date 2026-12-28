@@ -30,7 +30,7 @@ class FitCheckViewModel(
             gramsText = text,
             checkedGrams = needed,
             results = if (needed > 0.0) {
-                spools.map { FitCheckResult(it, it.currentWeight >= needed, it.currentWeight - needed) }
+                spools.filter { it.archivedAt == null }.map { FitCheckResult(it, it.currentWeight >= needed, it.currentWeight - needed) }
                     .sortedWith(compareByDescending<FitCheckResult> { it.fits }
                         .thenBy { if (it.fits) it.excess else -it.excess })
             } else emptyList(),

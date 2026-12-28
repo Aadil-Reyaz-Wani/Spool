@@ -10,6 +10,7 @@ import com.aadil.spool.core.model.MoistureLevel
 import com.aadil.spool.core.model.preferences.NotificationPrefs
 import com.aadil.spool.core.model.preferences.SpoolAlertConfig
 import com.aadil.spool.core.model.preferences.safeReorderUrl
+import com.aadil.spool.feature.dashboard.FitCheckViewModel
 import com.aadil.spool.feature.dashboard.DashboardViewModel
 import com.aadil.spool.feature.dashboard.FilterType
 import com.aadil.spool.feature.dashboard.SpoolSort
@@ -20,6 +21,9 @@ import com.aadil.spool.data.entity.UsageLog
 import com.aadil.spool.notifications.NotificationPoster
 import com.aadil.spool.notifications.LowStockItem
 import com.aadil.spool.notifications.runLowStockCheck
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -127,6 +131,89 @@ class ExistingAppAuditTest {
         advanceUntilIdle()
         assertEquals(1, repo.logs.value.size)
         assertEquals(900.0, repo.spools.value.single().currentWeight)
+    }
+
+    @Test fun archiveViewAndFitCheckFollowLiveInventoryAndRestoreSavedMode() = runTest {
+        val active=testSpool()
+        val retired=active.copy(id=8,uuid="00000000-0000-4000-8000-000000000008",brand="Archived",archivedAt=123)
+        val repo=FakeSpoolRepository(listOf(active,retired))
+        val state=SavedStateHandle()
+        val dashboard=keep(DashboardViewModel(repo,state))
+        val fit=keep(FitCheckViewModel(repo,SavedStateHandle()))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { dashboard.uiState.collect {} }
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { fit.uiState.collect {} }
+        fit.initialize(100.0)
+        advanceUntilIdle()
+        assertEquals(listOf(active),dashboard.uiState.value.spools)
+        assertEquals(listOf(active),fit.uiState.value.results.map { it.spool })
+        dashboard.showArchived(true)
+        advanceUntilIdle()
+        assertEquals(listOf(retired),dashboard.uiState.value.spools)
+        assertEquals(listOf("Archived"),dashboard.uiState.value.brands)
+        val reopened=keep(DashboardViewModel(repo,restore(state)))
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { reopened.uiState.collect {} }
+        advanceUntilIdle()
+        assertTrue(reopened.uiState.value.showArchived)
+        assertEquals(listOf(retired),reopened.uiState.value.spools)
+        repo.spools.value=listOf(active.copy(archivedAt=124),retired)
+        advanceUntilIdle()
+        assertTrue(fit.uiState.value.results.isEmpty())
+        dashboard.showArchived(false)
+        advanceUntilIdle()
+        assertTrue(dashboard.uiState.value.spools.isEmpty())
+    }
+
+    @Test fun archiveFailureCanRetryAndRepeatedTapsWriteOnlyOnce() = runTest {
+        val original=testSpool()
+        val repo=FakeSpoolRepository(listOf(original)).apply { failSaving=true }
+        val vm=keep(SpoolDetailsViewModel(repo))
+        vm.setArchived(original,true)
+        advanceUntilIdle()
+        assertTrue(vm.archiveError.value)
+        assertEquals(original,repo.spools.value.single())
+        repo.failSaving=false
+        repo.saveGate=CompletableDeferred()
+        vm.setArchived(original,true)
+        vm.setArchived(original,true)
+        assertTrue(vm.archiveBusy.value)
+        repo.saveGate!!.complete(Unit)
+        advanceUntilIdle()
+        assertFalse(vm.archiveError.value)
+        assertFalse(vm.archiveBusy.value)
+        assertEquals(1,repo.writes)
+        val archived=repo.spools.value.single()
+        assertEquals(original.copy(archivedAt=123),archived)
+        vm.setArchived(archived,false)
+        advanceUntilIdle()
+        assertEquals(original,repo.spools.value.single())
+    }
+
+    @Test fun newPrintOnAnArchivedRollKeepsDraftAndDoesNotDeductStock() = runTest {
+        val archived=testSpool().copy(archivedAt=123)
+        val repo=FakeSpoolRepository(listOf(archived))
+        val vm=keep(SpoolDetailsViewModel(repo))
+        vm.quickDeductionUpdateField("100","Keep draft",false)
+        vm.deductCurrentWeight(7,"100")
+        advanceUntilIdle()
+        assertEquals("ARCHIVED_ROLL",vm.isError.value)
+        assertEquals("Keep draft",vm.printObjectUiState.value.printTitle)
+        assertEquals(archived,repo.spools.value.single())
+        assertTrue(repo.logs.value.isEmpty())
+        assertEquals(0,repo.writes)
+    }
+
+    @Test fun archivedLowStockNeverPostsOrConsumesNotificationQuota() = runTest {
+        val alerts = FakeAlerts()
+        val now = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+        val quietMinute = (now.hour * 60 + now.minute + 720) % 1440
+        alerts.prefsFlow.value = alerts.prefsFlow.value.copy(quietStartMinutes=quietMinute,quietEndMinutes=quietMinute)
+        val poster = object : NotificationPoster {
+            override fun post(items: List<LowStockItem>, batched: Boolean, actionLabel: String) = error("Archived roll must not notify")
+        }
+        runLowStockCheck(FakeSpoolRepository(listOf(testSpool().copy(currentWeight=10.0,archivedAt=123))),alerts,poster)
+        assertEquals(0,alerts.prefsFlow.value.todayCount)
+        assertEquals(0L,alerts.config.lastNotifiedAt)
+        assertFalse(alerts.config.alertedWhileLow)
     }
 
     @Test fun deniedNotificationsDoNotConsumeQuotaOrCooldown() = runTest {

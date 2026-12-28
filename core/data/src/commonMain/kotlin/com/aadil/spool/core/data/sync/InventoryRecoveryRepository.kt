@@ -58,7 +58,7 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
                 totalWeight = s.totalWeight, currentWeight = s.currentWeight, tempNozzle = s.tempNozzle, tempBed = s.tempBed,
                 note = s.note, price = s.price, timestamp = s.timestamp, dryBaselineWeight = s.dryBaselineWeight,
                 dryBaselineTareGrams = s.dryBaselineTareGrams, lastWeighedTareGrams = s.lastWeighedTareGrams,
-                lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId, currencyCode = s.currencyCode)
+                lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId, currencyCode = s.currencyCode, archivedAt = s.archivedAt)
             val logs = snapshot.logs.map { UsageLog(spoolId = 0, title = it.title, gramsUsed = it.gramsUsed,
                 timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint, currencyCode = it.currencyCode,
                 stockCovered = it.stockCovered ?: (s.lastWeighedTareGrams != null || s.lastDriedAt != null)) }
@@ -117,6 +117,7 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
         require(logs.map { it.uuid }.toSet().size == logs.size)
         fun weight(value: Double) { require(value.isFinite() && value >= 0) }
         require(com.aadil.spool.core.model.isValidRecordedCurrency(spool.currencyCode))
+        require(spool.archivedAt?.let { it >= 0 } != false)
         listOf(spool.totalWeight, spool.currentWeight, spool.price).forEach(::weight)
         listOfNotNull(spool.dryBaselineWeight, spool.dryBaselineTareGrams, spool.lastWeighedTareGrams).forEach(::weight)
         logs.forEach {

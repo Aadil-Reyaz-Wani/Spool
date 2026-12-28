@@ -608,3 +608,43 @@ All seven live rollback-only SQL suites passed. The connected Android phone pass
 purchase/print currency, legacy unknown currency, offline persistence, automatic
 background upload after reconnect, and cloud Recovery currency checks. Test rolls
 were removed through normal deletion. No two-device or iOS UI pass is claimed.
+
+## Roll archive
+
+`20261228015651_archive_rolls.sql` adds nullable `inventory_spools.archived_at`
+(epoch milliseconds). Apply it before installing archive-aware clients against a
+cloud project. This migration was deployed to Spool on 28 December 2026. Existing
+rows, amounts, history, receipts, revisions and cursors were unchanged. Room migration 25 to 26 similarly keeps existing rows active and
+preserves queued operations and frozen request bytes while replacing serializers.
+Archive and restore are spool updates, not cloud deletion or recovery purge.
+
+New snapshots carry `archived_at`; explicit NULL restores the roll. Missing metadata
+from older clients preserves the server archive state. An older app may still show
+an archived roll, but the upload RPC rejects new prints while the server roll stays
+archived. Existing history corrections and nonfinancial updates remain supported,
+subject to currency protections. A new/restored aggregate can upload an archived
+roll with its preserved history. Prints recorded while active but not yet uploaded
+can be included in the same batch that first archives it. Revision checks still
+protect concurrent writes and account ownership checks/grants are unchanged.
+
+Archive state survives pull, conflict snapshots, deletion recovery and recovery
+copies. An archived recovery copy appears in Archived rolls and can be restored to
+active inventory from its details. This is explained in the Recovery preview and
+confirmation. Archiving does not alter net stock or recorded print costs. Archived
+rolls are excluded from Fit Check and new low-stock notification checks.
+
+Run the populated archive upgrade, frozen request retry, recovery aggregate and
+forced rollback rehearsal with all current SQL suites locally:
+
+```sh
+node supabase/tests/run_archive_upgrade.mjs /path/to/pglite/dist/index.js
+```
+
+Historical checkpoint/currency upgrade runners now test their own upgrade boundary
+before applying later migrations for the full current SQL suite. This prevents new
+regression suites from accidentally running against an obsolete fixture schema.
+The live migration and all eight rollback-only SQL suites passed on 28 December
+2026. Targeted physical Android testing covers archive/restore, retained history,
+offline persistence, background upload after reconnect, controlled cloud restore
+download and archived Recovery copy upload. No actual two-device or iOS UI pass is
+claimed.

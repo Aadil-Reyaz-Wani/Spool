@@ -4,7 +4,7 @@
     <string name="app_tagline">Measure. Manage. Print.</string>
 
     <string name="dashboard_title">Dashboard</string>
-    <string name="dashboard_empty">No spools found.\nTap + to add your first roll.</string>
+    <string name="dashboard_empty">No active rolls.\nAdd a roll, or restore one from Archived rolls.</string>
     <string name="stats_total_weight">Total Stock</string>
     <string name="stats_spool_count">Spools</string>
 
@@ -384,4 +384,18 @@
     <string name="purchase_currency_explanation">Choose the currency you paid in. Changing it does not convert the amount or change previous print costs.</string>
     <string name="recorded_price_unknown">%1$s (currency unknown)</string>
     <string name="recorded_price_known">%1$s %2$s</string>
+    <string name="archived_rolls">Archived rolls</string>
+    <string name="active_inventory">Active inventory</string>
+    <string name="archive_empty">No archived rolls. Archive a roll from its details to keep its print history.</string>
+    <string name="archive_roll">Archive roll</string>
+    <string name="restore_roll">Restore to inventory</string>
+    <string name="archive_explanation">Archive keeps this roll and all print history. You can restore it from Archived rolls.</string>
+    <string name="archive_restore_before_print">This roll is archived. Restore it to inventory before logging a new print.</string>
+    <string name="archive_save_failed">Could not change archive status. Reopen the roll and try again.</string>
+    <string name="archive_saving">Saving archive status...</string>
+    <string name="archive_status">Archive status</string>
+    <string name="archive_active">Active</string>
+    <string name="archive_archived">Archived</string>
+    <string name="archive_recovery_notice">This saved roll is archived. The restored copy will appear in Archived rolls. Restore it to active inventory there when you need it.</string>
+    <string name="recovery_confirm_body_one">Create a new spool with the print shown in the preview. New IDs will be used. Existing inventory and the saved version stay unchanged. The copy saves offline and syncs when connected.</string>
 </resources>

@@ -22,6 +22,7 @@ data class InventoryFilters(
 
 data class DashboardUiState(
     val loaded: Boolean = false,
+    val showArchived: Boolean = false,
     val spools: List<Filament> = emptyList(),
     val brands: List<String> = emptyList(),
     val materials: List<String> = emptyList(),
@@ -51,11 +52,15 @@ open class DashboardViewModel(
     private val filters = savedStateHandle.getStateFlow("filters", listOf("", "", ""))
     private val sort = savedStateHandle.getStateFlow("sort", SpoolSort.NEWEST.name)
 
-    val uiState = combine(spoolRepository.getAllSpoolsStream(), filters, sort) { rows, values, order ->
+    private val showArchived = savedStateHandle.getStateFlow("showArchived", false)
+
+    val uiState = combine(spoolRepository.getAllSpoolsStream(), filters, sort, showArchived) { allRows, values, order, archived ->
+        val rows = allRows.filter { (it.archivedAt != null) == archived }
         val selected = InventoryFilters(values[0], values[1], values[2])
         val selectedSort = SpoolSort.entries.firstOrNull { it.name == order } ?: SpoolSort.NEWEST
         DashboardUiState(
             loaded = true,
+            showArchived = archived,
             spools = filterAndSortSpools(rows, selected, selectedSort),
             brands = rows.map { it.brand }.distinct().sortedBy { it.lowercase() },
             materials = rows.map { it.material }.distinct().sorted(),
@@ -76,6 +81,8 @@ open class DashboardViewModel(
             it[index] = if (it[index] == filterValue) "" else filterValue
         }.toList()
     }
+
+    fun showArchived(value: Boolean) { savedStateHandle["showArchived"] = value }
 
     fun sortBy(value: SpoolSort) { savedStateHandle["sort"] = value.name }
 }

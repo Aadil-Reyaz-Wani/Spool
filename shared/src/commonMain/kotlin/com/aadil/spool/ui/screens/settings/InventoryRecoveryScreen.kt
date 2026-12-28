@@ -115,6 +115,10 @@ fun InventoryRecoveryScreen(navigateUp: () -> Unit) {
                     Text(stringResource(Res.string.recovery_history_notice), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                if (preview.version.spool.archivedAt != null) item {
+                    Text(stringResource(Res.string.archive_recovery_notice), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 item {
                     SpoolButton(text = stringResource(Res.string.recovery_restore),
                         enabled = !state.busy && preview.source.restoredUuid == null, onClick = viewModel::requestRestore)
@@ -165,8 +169,14 @@ fun InventoryRecoveryScreen(navigateUp: () -> Unit) {
     if (state.confirm && preview != null) {
         AlertDialog(onDismissRequest = viewModel::dismissConfirmation, shape = MaterialTheme.shapes.medium,
             title = { Text(stringResource(Res.string.recovery_confirm_title)) },
-            text = { Text(stringResource(Res.string.recovery_confirm_body, preview.version.logs.size),
-                modifier = Modifier.verticalScroll(rememberScrollState())) },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(Dimens.PaddingMedium)) {
+                    Text(if (preview.version.logs.size == 1) stringResource(Res.string.recovery_confirm_body_one)
+                        else stringResource(Res.string.recovery_confirm_body, preview.version.logs.size))
+                    if (preview.version.spool.archivedAt != null) Text(stringResource(Res.string.archive_recovery_notice))
+                }
+            },
             confirmButton = { TextButton(onClick = viewModel::confirmRestore) { Text(stringResource(Res.string.recovery_restore)) } },
             dismissButton = { TextButton(onClick = viewModel::dismissConfirmation) { Text(stringResource(Res.string.btn_cancel)) } })
     }

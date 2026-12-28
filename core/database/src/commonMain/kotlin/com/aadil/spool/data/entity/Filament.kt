@@ -47,4 +47,6 @@ data class Filament(
     // NULL means the original currency was never recorded. Never infer it from Settings.
     @ColumnInfo(name = "currency_code")
     val currencyCode: String? = null,
+    @ColumnInfo(name = "archived_at")
+    val archivedAt: Long? = null,
 )

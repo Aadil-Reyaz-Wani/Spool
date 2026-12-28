@@ -25,6 +25,7 @@ data class RemoteInventorySpool(
     @SerialName("last_weighed_tare_grams") val lastWeighedTareGrams: Double?,
     @SerialName("last_dried_at") val lastDriedAt: Long?,
     @SerialName("currency_code") val currencyCode: String? = null,
+    @SerialName("archived_at") val archivedAt: Long? = null,
 )
 
 @Serializable

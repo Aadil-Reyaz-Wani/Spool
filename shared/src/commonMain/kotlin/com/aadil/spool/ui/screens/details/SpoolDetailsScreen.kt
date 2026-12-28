@@ -21,6 +21,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.Notes
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.Archive
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Bathtub
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -86,9 +88,12 @@ fun SpoolDetailsScreen(
     spoolDetails: Filament,
     historyCount: Int = 0,
     deletionFailed: Boolean = false,
+    archiveBusy: Boolean = false,
+    archiveError: Boolean = false,
     navigateUp: () -> Unit,
     onUpdateClick: (Int) -> Unit,
     onConfirmDelete: (Filament) -> Unit,
+    onArchiveChange: (Boolean) -> Unit = {},
     onPrintWeightValueChange: (String) -> Unit,
     onPrintTitleValueChange: (String) -> Unit,
     onPrintWeightClick: (Int, String) -> Unit,
@@ -105,11 +110,11 @@ fun SpoolDetailsScreen(
         modifier = modifier,
         topBar = {
             SpoolAppBar(
-                title = stringResource(Res.string.spool_details),
+                title = stringResource(if (spoolDetails.archivedAt == null) Res.string.spool_details else Res.string.archive_archived),
                 navigateUp = navigateUp,
                 canNavigateBack = true,
                 actions = {
-                    SpoolIconActionButton(
+                    if (spoolDetails.archivedAt == null) SpoolIconActionButton(
                         icon = Icons.Outlined.Notifications,
                         contentDescription = stringResource(Res.string.low_stock_alerts),
                         onClick = { showAlertSheet = true },
@@ -122,6 +127,10 @@ fun SpoolDetailsScreen(
         DetailsScreen(
             historyCount = historyCount,
             deletionFailed = deletionFailed,
+            archived = spoolDetails.archivedAt != null,
+            archiveBusy = archiveBusy,
+            archiveError = archiveError,
+            onArchiveChange = onArchiveChange,
             totalWeight = spoolDetails.totalWeight,
             currentWeight = spoolDetails.currentWeight,
             colorHex = spoolDetails.colorHex,
@@ -165,6 +174,10 @@ fun SpoolDetailsScreen(
 fun DetailsScreen(
     historyCount: Int = 0,
     deletionFailed: Boolean = false,
+    archived: Boolean = false,
+    archiveBusy: Boolean = false,
+    archiveError: Boolean = false,
+    onArchiveChange: (Boolean) -> Unit = {},
     spoolId: Int,
     totalWeight: Double,
     currentWeight: Double,
@@ -211,7 +224,7 @@ fun DetailsScreen(
             onPrintHistoryClick = onPrintHistoryClick
         )
 
-        MoistureCard(
+        if (!archived) MoistureCard(
             material = materialType,
             currentWeight = currentWeight,
             dryBaselineWeight = dryBaselineWeight,
@@ -228,7 +241,7 @@ fun DetailsScreen(
                 nozzleTemp = nozzleTemp,
                 bedTemp = bedTemp
             )
-        } else {
+        } else if (!archived) {
             GhostCard(
                 text = stringResource(Res.string.missing_settings),
                 icon = Icons.Outlined.DeviceThermostat,
@@ -241,7 +254,7 @@ fun DetailsScreen(
             NotesCard(
                 note = note
             )
-        } else {
+        } else if (!archived) {
             GhostCard(
                 text = stringResource(Res.string.missing_notes),
                 icon = Icons.AutoMirrored.Outlined.StickyNote2,
@@ -254,7 +267,26 @@ fun DetailsScreen(
                 .fillMaxWidth()
                 .padding(Dimens.PaddingMedium)
         ) {
-            PrintCard(
+            Text(
+                stringResource(if (archived) Res.string.archive_restore_before_print else Res.string.archive_explanation),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(Dimens.PaddingSmall))
+            SpoolButton(
+                text = stringResource(if (archiveBusy) Res.string.archive_saving else if (archived) Res.string.restore_roll else Res.string.archive_roll),
+                icon = if (archived) Icons.Outlined.Unarchive else Icons.Outlined.Archive,
+                contentDescription = stringResource(if (archived) Res.string.restore_roll else Res.string.archive_roll),
+                onClick = { onArchiveChange(!archived) },
+                enabled = !archiveBusy,
+                buttonContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                buttonContentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            if (archiveError) Text(stringResource(Res.string.archive_save_failed),
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.error)
+            Spacer(modifier = Modifier.height(Dimens.PaddingMedium))
+            if (!archived) PrintCard(
                 uiState = uiState,
                 onPrintWeightValueChange = onPrintWeightValueChange,
                 onPrintTitleValueChange = onPrintTitleValueChange,
@@ -266,7 +298,7 @@ fun DetailsScreen(
             Row(
                 modifier = Modifier.fillMaxWidth()
             ) {
-                SpoolButton(
+                if (!archived) SpoolButton(
                     text = stringResource(Res.string.btn_update),
                     icon = Icons.Outlined.Update,
                     contentDescription = stringResource(Res.string.btn_update),
@@ -279,7 +311,7 @@ fun DetailsScreen(
                     buttonPressedElevation = 0.dp,
                     modifier = Modifier.weight(1f),
                 )
-                Spacer(modifier = Modifier.width(Dimens.PaddingSmall))
+                if (!archived) Spacer(modifier = Modifier.width(Dimens.PaddingSmall))
                 SpoolButton(
                     text = stringResource(Res.string.btn_delete),
                     icon = Icons.Outlined.DeleteOutline,
