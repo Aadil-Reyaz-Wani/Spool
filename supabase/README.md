@@ -648,3 +648,41 @@ The live migration and all eight rollback-only SQL suites passed on 28 December
 offline persistence, background upload after reconnect, controlled cloud restore
 download and archived Recovery copy upload. No actual two-device or iOS UI pass is
 claimed.
+
+## Security advisor review
+
+`20261228023220_restrict_internal_rls_helper.sql` was deployed on 28 December
+2026. It revokes client and PUBLIC execution of the platform-managed
+`public.rls_auto_enable()` event-trigger helper. The function owner, body,
+`ensure_rls` trigger and automatic RLS behavior are preserved. Databases without
+this optional platform helper are supported; an unexpected return type fails
+the migration instead of changing an unrelated function's permissions.
+
+The helper's anonymous and authenticated execution warnings cleared after
+deployment. Existing inventory, history, tombstones, receipts, counters, cursors,
+RLS policies and app RPC definitions/grants matched their pre-deployment
+fingerprints. All nine rollback-only SQL suites passed on the live project,
+including an actual table-creation probe that verified automatic RLS still works.
+The probe and all synthetic users/data were rolled back.
+
+Four authenticated SECURITY DEFINER advisories intentionally remain for upload,
+pull, conflict snapshot retrieval and account deletion. These RPCs require the
+caller's authenticated UUID to match the requested owner, pin an empty search
+path, and deny anonymous execution. Removing their app grants or changing their
+execution mode would break the protected sync/deletion protocol. Ownership,
+anonymous rejection and cross-account isolation are covered by the SQL suites.
+Recheck these safeguards whenever an RPC changes; the advisor is not a guarantee
+of either a vulnerability or safety.
+
+Leaked-password protection remains disabled on the current Free plan. Supabase
+documents this feature as Pro and above. No subscription, password/provider
+setting or sign-in behavior was changed during this review. See
+[password protection](https://supabase.com/docs/guides/auth/password-security#password-strength-and-leaked-password-protection)
+and [privileged function advisories](https://supabase.com/docs/guides/database/database-linter?lint=0029_authenticated_security_definer_function_executable).
+
+Run the isolated permission migration and all current SQL suites with and without
+the platform helper, including forced rollback and safe replay checks:
+
+```sh
+node supabase/tests/run_security_permissions.mjs /path/to/pglite/dist/index.js
+```
