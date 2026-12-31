@@ -28,7 +28,8 @@ fun Double.formatToInternationalStandard(maxDecimals: Int = 1): String {
         2 -> 100.0
         else -> 10.0
     }
-    val rounded = (this * factor).roundToLong() / factor
+    val scaled = this * factor
+    val rounded = (if (scaled.isNaN()) 0L else scaled.roundToLong()) / factor
     return rounded.toString()
 }
 
