@@ -40,6 +40,7 @@ ktor = "3.4.0"
 desugarJdkLibs = "2.1.5"
 
 [libraries]
+bignum = { module = "com.ionspin.kotlin:bignum", version = "0.3.10" }
 firebase-bom = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebase-analytics = { module = "com.google.firebase:firebase-analytics" }
 androidx-credentials = { module = "androidx.credentials:credentials", version = "1.6.0" }

@@ -216,8 +216,9 @@ private fun FitCheckCard(
                 text = result.spool.colorName,
                 style = MaterialTheme.typography.bodyMedium
             )
-            if (result.spool.price > 0.0 && needed > 0.0 && result.spool.totalWeight > 0.0) {
-                val cost = (needed / result.spool.totalWeight) * result.spool.price
+            val cost = if (result.spool.price > 0.0 && needed > 0.0)
+                com.aadil.spool.core.model.materialCost(result.spool.price, result.spool.totalWeight, needed) else null
+            if (cost != null) {
                 Text(
                     text = stringResource(Res.string.fit_check_estimated_cost, cost.recordedPrice(result.spool.currencyCode)),
                     style = MaterialTheme.typography.bodySmall,

@@ -138,13 +138,19 @@ open class SpoolDetailsViewModel(
                     return@launch
                 }
                 val existingLog = currentState.existingLog
-                val pricePerGram = if (existingLog != null && existingLog.gramsUsed > 0) {
-                    existingLog.pricePerPrint / existingLog.gramsUsed
-                } else if (filament.totalWeight > 0) filament.price / filament.totalWeight else 0.0
+                val cost = if (existingLog != null) {
+                    // A legacy print without valid grams has no recoverable original rate.
+                    // Preserve its saved amount rather than inventing a rate from today's roll.
+                    if (existingLog.gramsUsed <= 0) existingLog.pricePerPrint
+                    else com.aadil.spool.core.model.materialCost(existingLog.pricePerPrint,
+                        existingLog.gramsUsed, parsedDeductedWeight)
+                } else if (filament.totalWeight <= 0) 0.0
+                else com.aadil.spool.core.model.materialCost(filament.price, filament.totalWeight, parsedDeductedWeight)
+                require(cost != null && cost.isFinite() && cost >= 0)
                 val newUsageLog = currentState.toUsageLog().copy(
                     spoolId = id,
                     gramsUsed = parsedDeductedWeight,
-                    pricePerPrint = pricePerGram * parsedDeductedWeight,
+                    pricePerPrint = cost,
                     currencyCode = if (existingLog != null) existingLog.currencyCode else filament.currencyCode,
                 )
                 val applied = if (currentState.id == 0) {

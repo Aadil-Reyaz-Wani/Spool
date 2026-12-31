@@ -98,6 +98,41 @@ class ExistingAppAuditTest {
         assertEquals(949.5, repo.spools.value.single().currentWeight)
     }
 
+    @Test fun newPrintAndHistoryCorrectionShareDecimalCalculation() = runTest {
+        val repo = FakeSpoolRepository(listOf(testSpool().copy(price = 0.1, totalWeight = 1.0,
+            currentWeight = 1.0, currencyCode = "USD")))
+        val vm = keep(SpoolDetailsViewModel(repo))
+        vm.quickDeductionUpdateField("0,2", "Decimal print", false)
+        vm.deductCurrentWeight(7, "0,2")
+        advanceUntilIdle()
+        // The fake does not assign Room's auto-generated ID on insertion.
+        val saved = repo.logs.value.single().copy(id = 3)
+        repo.logs.value = listOf(saved)
+        assertEquals(0.02, saved.pricePerPrint)
+        assertEquals("USD", saved.currencyCode)
+        repo.spools.value = repo.spools.value.map { it.copy(price = 99.0, currencyCode = "INR") }
+        vm.prepareEditLog(saved)
+        vm.quickDeductionUpdateField("0.3", "Corrected", false)
+        vm.deductCurrentWeight(7, "0.3")
+        advanceUntilIdle()
+        assertEquals(0.03, repo.logs.value.single().pricePerPrint)
+        assertEquals("USD", repo.logs.value.single().currencyCode)
+    }
+
+    @Test fun legacyZeroGramHistoryDoesNotTakeTodaysPurchasePrice() = runTest {
+        val repo = FakeSpoolRepository(listOf(testSpool().copy(price = 300.0)))
+        val saved = UsageLog(id = 3, spoolId = 7, title = "Legacy", gramsUsed = 0.0,
+            pricePerPrint = 2.5, timestamp = 1, isFailure = false)
+        repo.logs.value = listOf(saved)
+        val vm = keep(SpoolDetailsViewModel(repo))
+        vm.prepareEditLog(saved)
+        vm.quickDeductionUpdateField("50", "Corrected", false)
+        vm.deductCurrentWeight(7, "50")
+        advanceUntilIdle()
+        assertEquals(2.5, repo.logs.value.single().pricePerPrint)
+        assertNull(repo.logs.value.single().currencyCode)
+    }
+
     @Test fun failedHistoryDeletionCanBeRetriedAfterRecreation() = runTest {
         val repo = FakeSpoolRepository(listOf(testSpool().copy(currentWeight = 900.0)))
         val log = UsageLog(id = 3, spoolId = 7, title = "Print", gramsUsed = 100.0, timestamp = 1, isFailure = false)
