@@ -126,6 +126,7 @@ fun PrintHistoryScreen(
                         isPrintErrorState = isPrintErrorState,
                         selectedCurrency = selectedCurrency,
                         currencyCode = log.currencyCode,
+                        priceKnown = log.priceKnown,
                     )
                 }
             }
@@ -151,6 +152,7 @@ fun PrintItemViewCard(
     isPrintErrorState: String?,
     selectedCurrency: String,
     currencyCode: String? = null,
+    priceKnown: Boolean? = null,
 ) {
     Card(
         modifier = modifier,
@@ -222,9 +224,9 @@ fun PrintItemViewCard(
                     fontWeight = FontWeight.Bold
                 )
             }
-            if (price > 0) {
+            run {
                 Text(
-                    text = price.recordedPrice(currencyCode),
+                    text = price.recordedPrice(currencyCode, priceKnown),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

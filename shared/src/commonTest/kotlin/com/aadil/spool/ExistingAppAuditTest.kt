@@ -1,5 +1,7 @@
 package com.aadil.spool
 
+import com.aadil.spool.feature.entry.toSpoolEntryUiState
+import com.aadil.spool.feature.entry.toFilament
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelStore
@@ -117,6 +119,61 @@ class ExistingAppAuditTest {
         advanceUntilIdle()
         assertEquals(0.03, repo.logs.value.single().pricePerPrint)
         assertEquals("USD", repo.logs.value.single().currencyCode)
+    }
+
+    @Test fun newZeroCostPrintKeepsFreeSeparateFromUnknown() = runTest {
+        for (state in listOf<Boolean?>(null,false,true)) {
+            val repo = FakeSpoolRepository(listOf(testSpool().copy(price=0.0,priceKnown=state)))
+            val vm=keep(SpoolDetailsViewModel(repo))
+            vm.quickDeductionUpdateField("10","Zero cost",false)
+            vm.deductCurrentWeight(7,"10")
+            advanceUntilIdle()
+            val log=repo.logs.value.single()
+            assertEquals(state==true,log.priceKnown)
+            assertEquals(if (state==true) "0.0" else null,log.costBasisAmount)
+            assertEquals(if (state==true) "1000.0" else null,log.costBasisGrams)
+            assertEquals(0.0,log.pricePerPrint)
+        }
+    }
+
+    @Test fun repeatedEditsAlwaysUseTheSavedOriginalBasis() = runTest {
+        val repo = FakeSpoolRepository(listOf(testSpool().copy(price = 99.0, currencyCode = "INR")))
+        val saved = UsageLog(id = 3, spoolId = 7, title = "Original", gramsUsed = 1.0,
+            pricePerPrint = 1.0 / 3.0, timestamp = 1, isFailure = false, currencyCode = "USD",
+            priceKnown = true, costBasisAmount = "1.0", costBasisGrams = "3.0")
+        repo.logs.value = listOf(saved)
+        val vm = keep(SpoolDetailsViewModel(repo))
+        for (grams in listOf("2", "0.1", "3")) {
+            vm.prepareEditLog(repo.logs.value.single())
+            vm.quickDeductionUpdateField(grams, "Edited", false)
+            vm.deductCurrentWeight(7, grams)
+            advanceUntilIdle()
+            assertEquals("1.0", repo.logs.value.single().costBasisAmount)
+            assertEquals("3.0", repo.logs.value.single().costBasisGrams)
+            assertEquals("USD", repo.logs.value.single().currencyCode)
+        }
+        assertEquals(1.0, repo.logs.value.single().pricePerPrint)
+    }
+
+    @Test fun knownPurchaseWithInvalidBasisCannotSaveAFalseFreePrint() = runTest {
+        val repo = FakeSpoolRepository(listOf(testSpool().copy(totalWeight=0.0,price=20.0)))
+        val vm = keep(SpoolDetailsViewModel(repo))
+        vm.quickDeductionUpdateField("10","Invalid legacy basis",false)
+        vm.deductCurrentWeight(7,"10")
+        advanceUntilIdle()
+        assertTrue(repo.logs.value.isEmpty())
+        assertEquals("SAVE_FAILED",vm.isError.value)
+    }
+
+    @Test fun blankAndExplicitZeroPurchasePricesRemainDifferentAfterEditing() {
+        val fields = testSpool().toSpoolEntryUiState()
+        val unknown = fields.copy(price = "").toFilament(testSpool())
+        val free = fields.copy(price = "0").toFilament(testSpool())
+        assertEquals(false, unknown.priceKnown)
+        assertEquals(true, free.priceKnown)
+        assertEquals("", unknown.toSpoolEntryUiState().price)
+        assertEquals("0.0", free.toSpoolEntryUiState().price)
+        assertEquals("", testSpool().copy(price = 0.0).toSpoolEntryUiState().price)
     }
 
     @Test fun legacyZeroGramHistoryDoesNotTakeTodaysPurchasePrice() = runTest {

@@ -40,4 +40,10 @@ data class UsageLog(
     val stockCovered: Boolean = false,
     @ColumnInfo(name = "currency_code")
     val currencyCode: String? = null,
+    @ColumnInfo(name = "price_known")
+    val priceKnown: Boolean? = null,
+    @ColumnInfo(name = "cost_basis_amount")
+    val costBasisAmount: String? = null,
+    @ColumnInfo(name = "cost_basis_grams")
+    val costBasisGrams: String? = null,
 )

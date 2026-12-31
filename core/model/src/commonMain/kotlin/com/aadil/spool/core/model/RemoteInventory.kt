@@ -26,6 +26,7 @@ data class RemoteInventorySpool(
     @SerialName("last_dried_at") val lastDriedAt: Long?,
     @SerialName("currency_code") val currencyCode: String? = null,
     @SerialName("archived_at") val archivedAt: Long? = null,
+    @SerialName("price_known") val priceKnown: Boolean? = null,
 )
 
 @Serializable
@@ -41,6 +42,9 @@ data class RemoteInventoryLog(
     @SerialName("price_per_print") val pricePerPrint: Double,
     @SerialName("stock_covered") val stockCovered: Boolean? = null,
     @SerialName("currency_code") val currencyCode: String? = null,
+    @SerialName("price_known") val priceKnown: Boolean? = null,
+    @SerialName("cost_basis_amount") val costBasisAmount: String? = null,
+    @SerialName("cost_basis_grams") val costBasisGrams: String? = null,
 )
 
 @Serializable

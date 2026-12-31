@@ -398,4 +398,7 @@
     <string name="archive_archived">Archived</string>
     <string name="archive_recovery_notice">This saved roll is archived. The restored copy will appear in Archived rolls. Restore it to active inventory there when you need it.</string>
     <string name="recovery_confirm_body_one">Create a new spool with the print shown in the preview. New IDs will be used. Existing inventory and the saved version stay unchanged. The copy saves offline and syncs when connected.</string>
+    <string name="price_unknown">Price unknown</string>
+    <string name="price_free">Free</string>
+    <string name="purchase_price_hint">Leave blank if unknown. Enter 0 for a free roll.</string>
 </resources>

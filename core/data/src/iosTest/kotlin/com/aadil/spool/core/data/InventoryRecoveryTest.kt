@@ -66,6 +66,32 @@ class InventoryRecoveryTest {
         try { f.block() } finally { f.close(); listOf("", "-wal", "-shm").forEach { NSFileManager.defaultManager.removeItemAtPath(path + it, null) } }
     }
 
+    @Test fun decimalBasisAndFreeUnknownStatesSurvivePullReopenAndRecoveryCopy() = runBlocking {
+        fixture {
+            val original = snapshot().let { it.copy(spool=it.spool.copy(price=0.0,priceKnown=false),
+                logs=it.logs.map { log -> log.copy(currencyCode="USD",priceKnown=true,
+                    costBasisAmount="20.0",costBasisGrams="1000.0") }) }
+            sync.applyRemoteSnapshot("a",original)
+            restart()
+            val parent=db.spoolDao().getOwnedSpools("a").first().single()
+            assertEquals(false,parent.priceKnown)
+            assertEquals("20.0",sync.logsForSpool(parent.id).single().costBasisAmount)
+            // Deleting through the local path exercises integer Boolean snapshot normalization.
+            db.spoolDao().deleteOwnedSpool("a",parent)
+            val saved=preview()
+            assertEquals(false,saved.version.spool.priceKnown)
+            assertEquals(true,saved.version.logs.single().priceKnown)
+            assertEquals("1000.0",saved.version.logs.single().costBasisGrams)
+            assertEquals(InventoryRecoveryResult.Restored,repository().restore(ready(),saved))
+            val copy=db.spoolDao().getOwnedSpools("a").first().single()
+            val log=sync.logsForSpool(copy.id).single()
+            assertEquals(false,copy.priceKnown)
+            assertEquals("USD",log.currencyCode)
+            assertEquals("20.0",log.costBasisAmount)
+            assertEquals(2.0,log.pricePerPrint)
+        }
+    }
+
     @Test fun archiveSurvivesCloudApplyDeletionAndRecoveryCopy() = runBlocking {
         fixture {
             ready()

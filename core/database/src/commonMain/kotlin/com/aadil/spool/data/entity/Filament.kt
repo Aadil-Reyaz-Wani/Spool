@@ -49,4 +49,7 @@ data class Filament(
     val currencyCode: String? = null,
     @ColumnInfo(name = "archived_at")
     val archivedAt: Long? = null,
+    // NULL retains ambiguous legacy zeroes. False means no price was entered.
+    @ColumnInfo(name = "price_known")
+    val priceKnown: Boolean? = null,
 )

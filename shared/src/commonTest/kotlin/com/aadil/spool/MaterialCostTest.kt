@@ -25,6 +25,20 @@ class MaterialCostTest {
         assertEquals(0.0, materialCost(20.0, 1000.0, 0.0))
     }
 
+    @Test fun decimalBasisHasBoundedValidationAndPreservesRecurringRates() {
+        assertEquals(0.1, materialCost("0.3", "3.0", 1.0))
+        assertEquals(0.0, materialCost("0", "1000", 50.0))
+        assertEquals(true, com.aadil.spool.core.model.validCostBasis(null, null))
+        for ((amount, grams) in listOf("1" to null, null to "1", "NaN" to "1", "1" to "0",
+            "-1" to "1", "1" to "1e999", "1e-999" to "1", "1".repeat(65) to "1")) {
+            assertEquals(false, com.aadil.spool.core.model.validCostBasis(amount, grams))
+        }
+        assertEquals(false, com.aadil.spool.core.model.hasRecordedPrice(0.0, null))
+        assertEquals(true, com.aadil.spool.core.model.hasRecordedPrice(0.0, true))
+        assertEquals(false, com.aadil.spool.core.model.hasRecordedPrice(0.0, false))
+        assertEquals(true, com.aadil.spool.core.model.hasRecordedPrice(20.0, null))
+    }
+
     @Test fun invalidOrUnrepresentableCostsAreRejected() {
         for (invalid in listOf(Double.NaN, Double.POSITIVE_INFINITY, Double.NEGATIVE_INFINITY, -1.0)) {
             assertNull(materialCost(invalid, 1000.0, 1.0))

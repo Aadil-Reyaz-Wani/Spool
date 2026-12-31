@@ -128,6 +128,11 @@ class InventoryConflictResolver(
         val deleted = record.spool == null
         val spool = json.decodeFromJsonElement(RemoteInventorySpool.serializer(), buildJsonObject {
             json.parseToJsonElement(record.spoolPayload).jsonObject.forEach { (key, value) -> put(key, value) }
+            json.parseToJsonElement(record.spoolPayload).jsonObject["price_known"]?.takeIf { it != JsonNull }?.let {
+                val flag = it.jsonPrimitive.content
+                require(flag in listOf("0", "1", "true", "false"))
+                put("price_known", flag in listOf("1", "true"))
+            }
             put("owner_id", record.batch.ownerId); put("revision", record.batch.baseRevision)
             put("deleted_at", if (deleted) JsonPrimitive("local") else JsonNull)
         })
@@ -141,6 +146,11 @@ class InventoryConflictResolver(
         val logs = (live + removed).map { value ->
             json.decodeFromJsonElement(RemoteInventoryLog.serializer(), buildJsonObject {
                 value.jsonObject.forEach { (key, item) -> put(key, item) }
+                value.jsonObject["price_known"]?.takeIf { it != JsonNull }?.let {
+                    val flag = it.jsonPrimitive.content
+                    require(flag in listOf("0", "1", "true", "false"))
+                    put("price_known", flag in listOf("1", "true"))
+                }
                 value.jsonObject["stock_covered"]?.takeIf { it != JsonNull }?.let {
                     val flag = it.jsonPrimitive.content
                     require(flag in listOf("true", "false", "0", "1"))
@@ -160,6 +170,9 @@ class InventoryConflictResolver(
         put("title", log.title); put("grams_used", log.gramsUsed); put("timestamp", log.timestamp)
         put("is_failure", log.isFailure); put("price_per_print", log.pricePerPrint)
         put("currency_code", log.currencyCode?.let(::JsonPrimitive) ?: JsonNull)
+        put("price_known", log.priceKnown?.let(::JsonPrimitive) ?: JsonNull)
+        put("cost_basis_amount", log.costBasisAmount?.let(::JsonPrimitive) ?: JsonNull)
+        put("cost_basis_grams", log.costBasisGrams?.let(::JsonPrimitive) ?: JsonNull)
         log.stockCovered?.let { put("stock_covered", it) }
     }.toString()
 }

@@ -116,7 +116,7 @@ open class SpoolEntryViewModel(
                             brand = edited.brand, material = edited.material,
                             colorName = edited.colorName, colorHex = edited.colorHex,
                             totalWeight = extraWeight, currentWeight = extraWeight,
-                            price = extraPrice, currencyCode = state.addedCurrencyCode, tempNozzle = edited.tempNozzle,
+                            price = extraPrice, priceKnown = state.addedPrice.isNotBlank(), currencyCode = state.addedCurrencyCode, tempNozzle = edited.tempNozzle,
                             tempBed = edited.tempBed, note = "",
                         )
                         val uuid = savedStateHandle.get<String>("restockUuid") ?: fresh.uuid.also {

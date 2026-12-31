@@ -58,6 +58,9 @@ for (const helper of [true, false]) {
         await db.exec(migration);
         await db.exec(migration); // Safe replay; no helper recreation or privilege widening.
         if (helper) assert.deepEqual(await helperPermission(db), { anon: false, authenticated: false });
+        for (const name of readdirSync(root + 'migrations').sort().filter(n => n > target && n.endsWith('.sql'))) {
+            await db.exec(readFileSync(root + 'migrations/' + name, 'utf8'));
+        }
         for (const name of readdirSync(root + 'tests').filter(n => n.endsWith('.sql')).sort()) {
             await db.exec(`select set_config('request.jwt.claim.sub','',false),
                 set_config('request.jwt.claims','{}',false)`);

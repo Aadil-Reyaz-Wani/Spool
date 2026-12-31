@@ -99,6 +99,9 @@ try {
     console.log('PASS archived recovery aggregate uploads its preserved history as new identities');
 
     await db.exec('reset role;');
+    for (const name of readdirSync(root+'migrations').sort().filter(n=>n>target && n.endsWith('.sql'))) {
+        await db.exec(readFileSync(root+'migrations/'+name,'utf8'));
+    }
     for (const name of readdirSync(root+'tests').filter(n=>n.endsWith('.sql')).sort()) {
         await query(db,"select set_config('request.jwt.claim.sub','',false),set_config('request.jwt.claims','{}',false)");
         await db.exec(readFileSync(root+'tests/'+name,'utf8'));

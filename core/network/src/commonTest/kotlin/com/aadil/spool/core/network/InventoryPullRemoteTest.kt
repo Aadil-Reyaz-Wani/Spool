@@ -33,6 +33,21 @@ class InventoryPullRemoteTest {
     private fun page() = InventoryPullPage(owner, 0, 2, false, snapshot())
     private fun body(page: InventoryPullPage = page()) = Json.encodeToString(InventoryPullPage.serializer(), page)
 
+    @Test fun costBasisMetadataRoundTripsAndRejectsPartialOrContradictoryValues() {
+        val original = snapshot()
+        val recorded = original.copy(logs = original.logs.map { it.copy(priceKnown=true,
+            costBasisAmount="20.0",costBasisGrams="100.0") })
+        validateInventorySnapshot(recorded,owner)
+        assertEquals(recorded,Json.decodeFromString<RemoteInventorySnapshot>(Json.encodeToString(recorded)))
+        for (bad in listOf(recorded.logs.single().copy(costBasisGrams=null),
+            recorded.logs.single().copy(costBasisGrams="0"),recorded.logs.single().copy(priceKnown=false))) {
+            assertFailsWith<IllegalArgumentException> { validateInventorySnapshot(recorded.copy(logs=listOf(bad)),owner) }
+        }
+        assertFailsWith<IllegalArgumentException> {
+            validateInventorySnapshot(recorded.copy(spool=recorded.spool.copy(priceKnown=false)),owner)
+        }
+    }
+
     @Test fun archiveMetadataSupportsLegacyAndRejectsNegativeTimestamps() {
         val original=snapshot()
         validateInventorySnapshot(original,owner)

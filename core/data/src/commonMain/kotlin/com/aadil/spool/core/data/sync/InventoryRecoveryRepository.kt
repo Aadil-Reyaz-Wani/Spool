@@ -58,9 +58,9 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
                 totalWeight = s.totalWeight, currentWeight = s.currentWeight, tempNozzle = s.tempNozzle, tempBed = s.tempBed,
                 note = s.note, price = s.price, timestamp = s.timestamp, dryBaselineWeight = s.dryBaselineWeight,
                 dryBaselineTareGrams = s.dryBaselineTareGrams, lastWeighedTareGrams = s.lastWeighedTareGrams,
-                lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId, currencyCode = s.currencyCode, archivedAt = s.archivedAt)
+                lastDriedAt = s.lastDriedAt, ownerId = scope.ownerId, currencyCode = s.currencyCode, archivedAt = s.archivedAt, priceKnown = s.priceKnown)
             val logs = snapshot.logs.map { UsageLog(spoolId = 0, title = it.title, gramsUsed = it.gramsUsed,
-                timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint, currencyCode = it.currencyCode,
+                timestamp = it.timestamp, isFailure = it.isFailure, pricePerPrint = it.pricePerPrint, currencyCode = it.currencyCode, priceKnown = it.priceKnown, costBasisAmount = it.costBasisAmount, costBasisGrams = it.costBasisGrams,
                 stockCovered = it.stockCovered ?: (s.lastWeighedTareGrams != null || s.lastDriedAt != null)) }
             if (dao.restore(preview.source, spool, logs) != null) InventoryRecoveryResult.Restored else InventoryRecoveryResult.Changed
         } }
@@ -84,6 +84,11 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
             rawSpool["deleted_at"]?.let { it != JsonNull } == true
         val spool = json.decodeFromJsonElement(RemoteInventorySpool.serializer(), buildJsonObject {
             rawSpool.forEach { (key, value) -> put(key, value) }
+            rawSpool["price_known"]?.takeIf { it != JsonNull }?.let {
+                val flag = it.jsonPrimitive.content
+                require(flag in listOf("0", "1", "true", "false"))
+                put("price_known", flag in listOf("1", "true"))
+            }
             if ("owner_id" !in rawSpool) put("owner_id", source.ownerId)
             if ("revision" !in rawSpool) put("revision", 1)
             if ("deleted_at" !in rawSpool) put("deleted_at", JsonNull)
@@ -102,6 +107,11 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
             val row = raw.jsonObject
             json.decodeFromJsonElement(RemoteInventoryLog.serializer(), buildJsonObject {
                 row.forEach { (key, value) -> put(key, value) }
+                row["price_known"]?.takeIf { it != JsonNull }?.let {
+                    val flag = it.jsonPrimitive.content
+                    require(flag in listOf("0", "1", "true", "false"))
+                    put("price_known", flag in listOf("1", "true"))
+                }
                 row["stock_covered"]?.takeIf { it != JsonNull }?.let {
                     val flag = it.jsonPrimitive.content
                     require(flag in listOf("true", "false", "0", "1"))
@@ -117,6 +127,7 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
         require(logs.map { it.uuid }.toSet().size == logs.size)
         fun weight(value: Double) { require(value.isFinite() && value >= 0) }
         require(com.aadil.spool.core.model.isValidRecordedCurrency(spool.currencyCode))
+        require(com.aadil.spool.core.model.validPriceState(spool.price, spool.priceKnown))
         require(spool.archivedAt?.let { it >= 0 } != false)
         listOf(spool.totalWeight, spool.currentWeight, spool.price).forEach(::weight)
         listOfNotNull(spool.dryBaselineWeight, spool.dryBaselineTareGrams, spool.lastWeighedTareGrams).forEach(::weight)
@@ -125,6 +136,9 @@ class LocalInventoryRecoveryRepository(private val dao: InventoryRecoveryDao, pr
             require(it.ownerId == source.ownerId && it.spoolUuid == spool.uuid)
             weight(it.gramsUsed); weight(it.pricePerPrint)
             require(isValidRecordedCurrency(it.currencyCode))
+            require(com.aadil.spool.core.model.validPriceState(it.pricePerPrint, it.priceKnown))
+            require(com.aadil.spool.core.model.validCostBasis(it.costBasisAmount, it.costBasisGrams))
+            require(it.costBasisAmount == null || com.aadil.spool.core.model.hasRecordedPrice(it.pricePerPrint, it.priceKnown))
         }
         return RemoteInventorySnapshot(spool, logs)
     }

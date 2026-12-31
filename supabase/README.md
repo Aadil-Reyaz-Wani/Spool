@@ -686,3 +686,66 @@ the platform helper, including forced rollback and safe replay checks:
 ```sh
 node supabase/tests/run_security_permissions.mjs /path/to/pglite/dist/index.js
 ```
+
+
+## Permanent print cost basis and price state
+
+`20261231084032_print_cost_basis.sql` was deployed to Spool on 31 December
+2026, with its version and exact SQL recorded atomically in migration history.
+The Room 27 build can now be tested against the cloud schema.
+
+Nullable `price_known` distinguishes an explicit free purchase (`true` with zero)
+from an unknown purchase (`false` with zero). NULL retains legacy ambiguity:
+positive legacy amounts remain displayable and zero legacy amounts show Price
+unknown. Editing an unrelated field preserves the legacy marker. Blank entry
+means unknown; explicitly entering zero means free. Restocks record their own
+price state independently. No currency is guessed from Settings for history.
+
+New priced prints save `cost_basis_amount` and `cost_basis_grams` as decimal text,
+plus their saved currency and price state. History corrections calculate directly
+from this fixed ratio, including repeated corrections after the purchase changes.
+New unknown-price prints retain zero as the compatible numeric placeholder and
+show Price unknown. Explicit free prints retain a zero basis and show Free.
+Legacy rows are not backfilled or repriced. On the first correction of a legacy
+positive print, its existing effective amount/grams may be frozen; this does not
+reconstruct a lost original purchase rate. A zero-gram legacy print retains its
+saved amount. A new known-price print without a valid basis is rejected rather
+than incorrectly displayed as free.
+
+Room migration 26 to 27 adds nullable columns, preserving original values, pending
+operation IDs, payloads and frozen upload bytes. Cloud migration adds columns and
+replaces the upload RPC while retaining owner/revision checks, idempotent receipt
+replay and existing grants. Snapshot validation bounds decimal parser inputs.
+Missing metadata from older writers preserves the saved state. Financial edits
+that omit required metadata are rejected with an update-required error, while
+unchanged metadata edits and deletion retain the saved fields. Existing cost
+bases cannot be replaced. Saved bases and price state travel through pull,
+conflict choice, archive, deletion snapshots and Recovery copies.
+
+Decimal arithmetic uses 34 significant digits and half-even division. Currency
+rounding is for display only. Existing numeric amount/weight fields remain Double
+at storage and wire boundaries; the immutable ratio is stored as decimal text.
+This is not a wholesale replacement of all legacy numeric storage.
+
+Run the populated cost-basis upgrade, unchanged frozen retry, legacy request,
+forced rollback and all SQL regression suites in isolation:
+
+```sh
+node supabase/tests/run_cost_basis_upgrade.mjs /path/to/pglite/dist/index.js
+```
+
+Historical upgrade runners apply newer migrations only after validating their
+own upgrade boundary. The permission rehearsal covers both presence and absence
+of Supabase's optional RLS event-trigger helper. No authentication/provider or
+RLS policy/grant changes are included in the cost-basis migration.
+
+Live verification on 31 December 2026 passed all ten rollback-only SQL suites.
+The deployed upload function and recorded SQL match the local migration. All
+original inventory, history, tombstone, receipt, revision/cursor fingerprints,
+existing function grants, table grants, RLS flags and policies were unchanged
+after deployment and tests. New metadata remains NULL on original rows. The
+private validator is not executable by anon/authenticated roles. Five pre-existing
+security findings remain unchanged: four intentional authenticated definer RPC
+advisories and leaked-password protection disabled on the Free plan. No new
+security finding was introduced. Physical-device verification of Room 27 and the
+new synced fields remains a separate test step.

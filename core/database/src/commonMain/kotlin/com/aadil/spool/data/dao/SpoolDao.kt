@@ -27,7 +27,15 @@ interface SpoolDao {
         val remaining = spool.currentWeight - log.gramsUsed
         if (remaining < 0) return false
         // A concurrent purchase-currency correction must not relabel a stale cost estimate.
-        if (log.currencyCode != spool.currencyCode) return false
+        if (log.currencyCode != spool.currencyCode ||
+            !com.aadil.spool.core.model.validPriceState(log.pricePerPrint, log.priceKnown) ||
+            !com.aadil.spool.core.model.validCostBasis(log.costBasisAmount, log.costBasisGrams)) return false
+        if (log.priceKnown != null && log.priceKnown != com.aadil.spool.core.model.hasRecordedPrice(spool.price, spool.priceKnown)) return false
+        if (log.costBasisAmount != null) {
+            if (log.costBasisAmount.toDouble() != spool.price || log.costBasisGrams?.toDouble() != spool.totalWeight ||
+                !com.aadil.spool.core.model.hasRecordedPrice(spool.price, spool.priceKnown) ||
+                com.aadil.spool.core.model.materialCost(log.costBasisAmount, checkNotNull(log.costBasisGrams), log.gramsUsed) != log.pricePerPrint) return false
+        }
         insertUsageLog(log.copy(stockCovered = false, currencyCode = spool.currencyCode))
         deductUsageWeight(spool.id, log.gramsUsed)
         return true
@@ -134,6 +142,18 @@ interface SpoolDao {
         if (stored.uuid != usageLog.uuid || stored.spoolId != usageLog.spoolId ||
             stored.currencyCode != usageLog.currencyCode ||
             !usageLog.gramsUsed.isFinite() || usageLog.gramsUsed <= 0) return false
+        if (!com.aadil.spool.core.model.validPriceState(usageLog.pricePerPrint, usageLog.priceKnown) ||
+            !com.aadil.spool.core.model.validCostBasis(usageLog.costBasisAmount, usageLog.costBasisGrams) ||
+            stored.priceKnown != usageLog.priceKnown) return false
+        if (stored.costBasisAmount != null && (stored.costBasisAmount != usageLog.costBasisAmount ||
+            stored.costBasisGrams != usageLog.costBasisGrams)) return false
+        if (usageLog.costBasisAmount != null) {
+            if (!com.aadil.spool.core.model.hasRecordedPrice(stored.pricePerPrint, stored.priceKnown)) return false
+            if (stored.costBasisAmount == null && (usageLog.costBasisAmount != stored.pricePerPrint.toString() ||
+                usageLog.costBasisGrams != stored.gramsUsed.toString())) return false
+            if (com.aadil.spool.core.model.materialCost(usageLog.costBasisAmount,
+                checkNotNull(usageLog.costBasisGrams), usageLog.gramsUsed) != usageLog.pricePerPrint) return false
+        }
         val delta = usageLog.gramsUsed - stored.gramsUsed
         if (!stored.stockCovered && delta != 0.0) {
             val remaining = getCurrentWeight(stored.spoolId) - delta

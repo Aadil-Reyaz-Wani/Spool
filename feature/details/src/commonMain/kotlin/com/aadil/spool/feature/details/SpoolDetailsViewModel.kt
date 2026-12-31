@@ -138,20 +138,30 @@ open class SpoolDetailsViewModel(
                     return@launch
                 }
                 val existingLog = currentState.existingLog
-                val cost = if (existingLog != null) {
-                    // A legacy print without valid grams has no recoverable original rate.
-                    // Preserve its saved amount rather than inventing a rate from today's roll.
-                    if (existingLog.gramsUsed <= 0) existingLog.pricePerPrint
-                    else com.aadil.spool.core.model.materialCost(existingLog.pricePerPrint,
-                        existingLog.gramsUsed, parsedDeductedWeight)
-                } else if (filament.totalWeight <= 0) 0.0
-                else com.aadil.spool.core.model.materialCost(filament.price, filament.totalWeight, parsedDeductedWeight)
+                val known = existingLog?.let {
+                    com.aadil.spool.core.model.hasRecordedPrice(it.pricePerPrint, it.priceKnown)
+                } ?: com.aadil.spool.core.model.hasRecordedPrice(filament.price, filament.priceKnown)
+                // Legacy edits can freeze the saved effective rate, never reconstruct a lost purchase.
+                val basisAmount = existingLog?.costBasisAmount ?: if (known) {
+                    if (existingLog != null && existingLog.gramsUsed > 0) existingLog.pricePerPrint.toString()
+                    else if (existingLog == null && filament.totalWeight > 0) filament.price.toString() else null
+                } else null
+                val basisGrams = existingLog?.costBasisGrams ?: if (basisAmount != null) {
+                    (existingLog?.gramsUsed ?: filament.totalWeight).toString()
+                } else null
+                require(existingLog != null || !known || basisAmount != null)
+                val cost = if (basisAmount != null && basisGrams != null) {
+                    com.aadil.spool.core.model.materialCost(basisAmount, basisGrams, parsedDeductedWeight)
+                } else existingLog?.pricePerPrint ?: 0.0
                 require(cost != null && cost.isFinite() && cost >= 0)
                 val newUsageLog = currentState.toUsageLog().copy(
                     spoolId = id,
                     gramsUsed = parsedDeductedWeight,
                     pricePerPrint = cost,
                     currencyCode = if (existingLog != null) existingLog.currencyCode else filament.currencyCode,
+                    priceKnown = if (existingLog != null) existingLog.priceKnown else known,
+                    costBasisAmount = basisAmount,
+                    costBasisGrams = basisGrams,
                 )
                 val applied = if (currentState.id == 0) {
                     spoolRepository.insertLogAndDeductWeight(newUsageLog)

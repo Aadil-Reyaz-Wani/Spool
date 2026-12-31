@@ -46,6 +46,7 @@ fun SpoolEntryUiState.toFilament(existing: Filament? = null): Filament {
         tempBed = tempBed.toParseLocalizedInt() ?: 0,
         note = note,
         price = price.entryNumber() ?: 0.0,
+        priceKnown = if (existing != null && price == existing.toSpoolEntryUiState().price) existing.priceKnown else price.isNotBlank(),
         currencyCode = currencyCode
     )
 }
@@ -62,7 +63,7 @@ fun Filament.toSpoolEntryUiState(): SpoolEntryUiState {
         tempNozzle = tempNozzle.toString(),
         tempBed = tempBed.toString(),
         note = note,
-        price = price.toString(),
+        price = if (com.aadil.spool.core.model.hasRecordedPrice(price, priceKnown)) price.toString() else "",
         currencyCode = currencyCode
     )
 }

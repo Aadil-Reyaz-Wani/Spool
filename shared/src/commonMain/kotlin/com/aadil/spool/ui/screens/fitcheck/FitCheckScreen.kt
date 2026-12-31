@@ -53,6 +53,7 @@ import spool.shared.generated.resources.Res
 import spool.shared.generated.resources.fit_check
 import spool.shared.generated.resources.fit_check_check
 import spool.shared.generated.resources.fit_check_closest
+import spool.shared.generated.resources.price_unknown
 import spool.shared.generated.resources.fit_check_estimated_cost
 import spool.shared.generated.resources.fit_check_grams_needed
 import spool.shared.generated.resources.fit_check_na
@@ -216,17 +217,17 @@ private fun FitCheckCard(
                 text = result.spool.colorName,
                 style = MaterialTheme.typography.bodyMedium
             )
-            val cost = if (result.spool.price > 0.0 && needed > 0.0)
+            val cost = if (com.aadil.spool.core.model.hasRecordedPrice(result.spool.price, result.spool.priceKnown) && needed > 0.0)
                 com.aadil.spool.core.model.materialCost(result.spool.price, result.spool.totalWeight, needed) else null
             if (cost != null) {
                 Text(
-                    text = stringResource(Res.string.fit_check_estimated_cost, cost.recordedPrice(result.spool.currencyCode)),
+                    text = stringResource(Res.string.fit_check_estimated_cost, cost.recordedPrice(result.spool.currencyCode, true)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else if (needed > 0.0) {
                 Text(
-                    text = stringResource(Res.string.fit_check_estimated_cost, stringResource(Res.string.fit_check_na)),
+                    text = stringResource(Res.string.fit_check_estimated_cost, stringResource(Res.string.price_unknown)),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

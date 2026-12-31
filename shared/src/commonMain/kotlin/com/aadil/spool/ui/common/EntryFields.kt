@@ -153,6 +153,8 @@ fun EntryFields(
             leadingIcon = Icons.Outlined.CurrencyExchange,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
         )
+        Text(stringResource(Res.string.purchase_price_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Spacer(modifier = Modifier.height(Dimens.PaddingLarge))
         HorizontalDivider()
         Spacer(modifier = Modifier.height(Dimens.PaddingLarge))
@@ -304,6 +306,8 @@ fun EntryFields(
                 leadingIcon = Icons.Outlined.CurrencyExchange,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number)
             )
+            Text(stringResource(Res.string.purchase_price_hint), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(modifier = Modifier.height(Dimens.PaddingLarge))
             HorizontalDivider()
             Spacer(modifier = Modifier.height(Dimens.PaddingLarge))
