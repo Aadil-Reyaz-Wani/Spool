@@ -28,7 +28,7 @@ fun Double.formatToInternationalStandard(maxDecimals: Int = 1): String {
         2 -> 100.0
         else -> 10.0
     }
-    val rounded = (this * factor).toLong() / factor
+    val rounded = (this * factor).roundToLong() / factor
     return rounded.toString()
 }
 
