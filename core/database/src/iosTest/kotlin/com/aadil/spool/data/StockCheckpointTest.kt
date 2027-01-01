@@ -3,6 +3,7 @@ package com.aadil.spool.data
 import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import com.aadil.spool.core.model.*
 import com.aadil.spool.core.model.RemoteInventoryLog
 import com.aadil.spool.core.model.RemoteInventorySnapshot
 import com.aadil.spool.core.model.RemoteInventorySpool
@@ -151,6 +152,94 @@ class StockCheckpointTest {
             assertTrue(db.spoolDao().pendingInventoryChanges("a").isEmpty())
             db.spoolDao().deleteOwnedLog("a", stored, true)
             assertEquals(if (measured) 850.0 else 950.0, db.spoolDao().getCurrentWeight(stored.spoolId))
+        }
+    }
+
+    @Test fun verifiedMeasurementsAreAtomicOwnerCheckedAndPreservedInOutboxRecoveryAndPull() = runBlocking {
+        fixture { db, path ->
+            val dao = db.spoolDao()
+            dao.insertOwnedSpool("a", spool())
+            val original = dao.getOwnedSpools("a").first().single()
+            assertTrue(dao.insertOwnedLogAndDeductWeight("a", log(original.id)))
+            val expected = dao.ownedSpool("a", original.id)!!
+            val m = WeightMeasurement(WeightSource.SCALE_CUSTOM, WeightReason.WEIGH, 1234, expected.currentWeight, 140.0, 280.0, 140.0)
+            assertFalse(dao.recordOwnedWeightVerification("b", expected, RollKind.SINGLE, m))
+            assertFalse(dao.recordOwnedWeightVerification("a", original, RollKind.SINGLE, m))
+            assertFalse(dao.recordOwnedWeightVerification("a", expected, RollKind.SINGLE, m.copy(netGrams = 200.0)))
+            val queued = dao.pendingInventoryChanges("a")
+            BundledSQLiteDriver().open(path).use {
+                it.execSQL("CREATE TRIGGER fail_weight_checkpoint BEFORE UPDATE ON usage_log BEGIN SELECT RAISE(ABORT,'test'); END")
+            }
+            assertFails { dao.recordOwnedWeightVerification("a", expected, RollKind.SINGLE, m) }
+            assertEquals(expected, dao.ownedSpool("a", expected.id))
+            assertEquals(queued, dao.pendingInventoryChanges("a"))
+            BundledSQLiteDriver().open(path).use { it.execSQL("DROP TRIGGER fail_weight_checkpoint") }
+            assertTrue(dao.recordOwnedWeightVerification("a", expected, RollKind.SINGLE, m))
+            val measured = dao.ownedSpool("a", expected.id)!!
+            assertEquals(140.0, measured.currentWeight)
+            assertEquals(m, decodeWeightVerification(measured.weightVerification)!!.measurement)
+            val savedLog = dao.getOwnedUsage("a", expected.id).first().single()
+            assertTrue(savedLog.stockCovered)
+            assertEquals(2.0, savedLog.pricePerPrint)
+            assertEquals(measured.weightVerification,
+                Json.parseToJsonElement(db.inventorySyncDao().currentSpoolSnapshot("a", measured.uuid)!!).jsonObject.getValue("weight_verification").jsonPrimitive.content)
+            dao.deleteOwnedLog("a", savedLog, true)
+            assertEquals(140.0, dao.getCurrentWeight(expected.id))
+            dao.deleteOwnedSpool("a", measured)
+            val deleted = dao.pendingInventoryChanges("a").last { it.entityType == "spool" && it.operation == "delete" }
+            assertEquals(measured.weightVerification, Json.parseToJsonElement(deleted.payload).jsonObject.getValue("weight_verification").jsonPrimitive.content)
+        }
+    }
+
+    @Test fun manualEditsAndPoolClarificationNeverInventConsumptionOrConfirmLegacyIdentity() = runBlocking {
+        fixture { db, _ ->
+            val dao = db.spoolDao(); dao.insertSpool(spool())
+            var stored = dao.getOwnedSpools("a").first().single()
+            assertTrue(dao.recordOwnedWeightVerification("a", stored, RollKind.POOLED, null))
+            stored = dao.ownedSpool("a", stored.id)!!
+            assertEquals(1000.0, stored.currentWeight)
+            assertTrue(dao.getOwnedUsage("a", stored.id).first().isEmpty())
+            assertTrue(dao.updateOwnedSpoolFromDraft("a", stored.copy(currentWeight = 1500.0), stored))
+            stored = dao.ownedSpool("a", stored.id)!!
+            val record = decodeWeightVerification(stored.weightVerification)!!
+            assertEquals(RollKind.POOLED, record.kind)
+            assertEquals(WeightReason.CORRECTION, record.measurement!!.reason)
+            assertFalse(record.readyForMatch)
+            val before = stored.weightVerification
+            assertTrue(dao.updateOwnedSpoolFromDraft("a", stored.copy(note = "Unrelated note"), stored))
+            assertEquals(before, dao.ownedSpool("a", stored.id)!!.weightVerification)
+        }
+    }
+
+    @Test fun verifiedDryingTracksLaterUsageAndNetConfirmationInvalidatesTheComparison() = runBlocking {
+        fixture { db, _ ->
+            val dao = db.spoolDao(); dao.insertSpool(spool())
+            val first = dao.getOwnedSpools("a").first().single()
+            assertTrue(dao.insertOwnedLogAndDeductWeight("a", log(first.id)))
+            val expected = dao.ownedSpool("a", first.id)!!
+            val dried = WeightMeasurement(WeightSource.SCALE_CUSTOM, WeightReason.DRIED, 1234,
+                expected.currentWeight, 800.0, 940.0, 140.0)
+            assertTrue(dao.recordOwnedWeightVerification("a", expected, RollKind.SINGLE, dried))
+            var stored = dao.ownedSpool("a", first.id)!!
+            assertEquals(800.0, stored.dryBaselineWeight)
+            assertEquals(140.0, stored.dryBaselineTareGrams)
+            assertEquals(1234L, stored.lastDriedAt)
+            assertTrue(dao.getOwnedUsage("a", first.id).first().single().stockCovered)
+            assertTrue(dao.insertOwnedLogAndDeductWeight("a", log(first.id)))
+            stored = dao.ownedSpool("a", first.id)!!
+            assertEquals(700.0, stored.currentWeight)
+            assertEquals(700.0, stored.dryBaselineWeight)
+            assertEquals(dried, decodeWeightVerification(stored.weightVerification)!!.measurement)
+            val net = WeightMeasurement(WeightSource.NET, WeightReason.CONFIRM, 2345, stored.currentWeight, 650.0)
+            assertTrue(dao.recordOwnedWeightVerification("a", stored, RollKind.SINGLE, net))
+            stored = dao.ownedSpool("a", first.id)!!
+            assertEquals(650.0, stored.currentWeight)
+            assertEquals(null, stored.dryBaselineWeight)
+            assertEquals(null, stored.dryBaselineTareGrams)
+            assertEquals(null, stored.lastWeighedTareGrams)
+            assertEquals(null, stored.lastDriedAt)
+            assertEquals(2, dao.getOwnedUsage("a", first.id).first().size)
+            assertTrue(dao.getOwnedUsage("a", first.id).first().all { it.stockCovered && it.pricePerPrint == 2.0 })
         }
     }
 

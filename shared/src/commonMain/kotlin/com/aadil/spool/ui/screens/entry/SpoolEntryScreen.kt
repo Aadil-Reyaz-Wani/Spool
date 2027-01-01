@@ -14,6 +14,7 @@ import com.aadil.spool.feature.entry.SpoolEntryError
 @Composable
 fun SpoolEntryScreen(
     uiState: SpoolEntryUiState,
+    onMeasuredWeight: ((Double, Double, Boolean) -> Unit)? = null,
     onNavigateUp: () -> Unit,
     onBrandValueChange: (String) -> Unit,
     onMaterialValueChange: (String) -> Unit,
@@ -51,6 +52,7 @@ fun SpoolEntryScreen(
     ) { paddingValues ->
         EntryFields(
             uiState = uiState,
+            onMeasuredWeight = onMeasuredWeight,
             onBrandValueChange = onBrandValueChange,
             onMaterialValueChange = onMaterialValueChange,
             onPriceValueChange = onPriceValueChange,

@@ -63,7 +63,7 @@ interface SpoolDao {
     @Query("UPDATE filaments SET current_weight = current_weight - :grams, dry_baseline_weight = CASE WHEN dry_baseline_weight IS NULL THEN NULL ELSE MAX(0, dry_baseline_weight - :grams) END WHERE id = :id")
     suspend fun deductUsageWeight(id: Int, grams: Double)
 
-    @Query("UPDATE filaments SET current_weight = :currentWeight, dry_baseline_weight = NULL, dry_baseline_tare_grams = NULL, last_dried_at = NULL WHERE id = :id")
+    @Query("UPDATE filaments SET weight_verification = NULL, current_weight = :currentWeight, dry_baseline_weight = NULL, dry_baseline_tare_grams = NULL, last_dried_at = NULL WHERE id = :id")
     suspend fun setUpdateCurrentWeight(id: Int, currentWeight: Double)
 
     @Transaction
@@ -72,7 +72,7 @@ interface SpoolDao {
         coverHistory(id)
     }
 
-    @Query("UPDATE filaments SET current_weight = :currentWeight, last_weighed_tare_grams = :tareGrams WHERE id = :id")
+    @Query("UPDATE filaments SET weight_verification = NULL, current_weight = :currentWeight, last_weighed_tare_grams = :tareGrams WHERE id = :id")
     suspend fun setUpdateCurrentWeightWithTare(id: Int, currentWeight: Double, tareGrams: Double)
 
     @Transaction
@@ -81,7 +81,7 @@ interface SpoolDao {
         coverHistory(id)
     }
 
-    @Query("UPDATE filaments SET current_weight = :baselineWeight, last_weighed_tare_grams = :tareGrams, dry_baseline_weight = :baselineWeight, dry_baseline_tare_grams = :tareGrams, last_dried_at = :driedAt WHERE id = :id")
+    @Query("UPDATE filaments SET weight_verification = NULL, current_weight = :baselineWeight, last_weighed_tare_grams = :tareGrams, dry_baseline_weight = :baselineWeight, dry_baseline_tare_grams = :tareGrams, last_dried_at = :driedAt WHERE id = :id")
     suspend fun setMarkAsDried(id: Int, baselineWeight: Double, tareGrams: Double, driedAt: Long)
 
     @Transaction
@@ -213,7 +213,7 @@ interface SpoolDao {
     suspend fun updateOwnedSpool(ownerId: String, filament: Filament) {
         val stored = ownedSpool(ownerId, filament.id) ?: return
         if (filament.ownerId != ownerId || stored.uuid != filament.uuid) return
-        updateSpool(filament.copy(archivedAt = stored.archivedAt))
+        updateSpool(filament.copy(archivedAt = stored.archivedAt, weightVerification = editedWeightVerification(stored, filament)))
         if (filament.currentWeight != stored.currentWeight) coverHistory(stored.id)
     }
 
@@ -222,9 +222,37 @@ interface SpoolDao {
         val stored = ownedSpool(ownerId, filament.id) ?: return false
         if (stored.archivedAt != null || stored != expected || filament.ownerId != ownerId || filament.uuid != stored.uuid) return false
         if (newRoll != null && (newRoll.id != 0 || newRoll.uuid == stored.uuid)) return false
-        updateSpool(filament)
+        updateSpool(filament.copy(weightVerification = editedWeightVerification(stored, filament)))
         if (filament.currentWeight != stored.currentWeight) coverHistory(stored.id)
         if (newRoll != null) insertOwnedSpool(ownerId, newRoll)
+        return true
+    }
+
+    @Transaction
+    suspend fun recordOwnedWeightVerification(
+        ownerId: String, expected: Filament,
+        kind: com.aadil.spool.core.model.RollKind,
+        measurement: com.aadil.spool.core.model.WeightMeasurement?,
+    ): Boolean {
+        val stored = ownedSpool(ownerId, expected.id) ?: return false
+        if (stored != expected || expected.ownerId != ownerId || stored.archivedAt != null) return false
+        if (measurement != null && (!measurement.isValid() || measurement.previousGrams != stored.currentWeight)) return false
+        val prior = com.aadil.spool.core.model.decodeWeightVerification(stored.weightVerification)
+        if (measurement == null && kind == com.aadil.spool.core.model.RollKind.SINGLE) return false
+        val record = com.aadil.spool.core.model.WeightVerification(kind, measurement ?: prior?.measurement)
+        var updated = stored.copy(weightVerification = record.encode())
+        if (measurement != null) {
+            updated = updated.copy(currentWeight = measurement.netGrams, lastWeighedTareGrams = measurement.tareGrams)
+            if (measurement.reason == com.aadil.spool.core.model.WeightReason.DRIED) {
+                if (measurement.tareGrams == null) return false
+                updated = updated.copy(dryBaselineWeight = measurement.netGrams,
+                    dryBaselineTareGrams = measurement.tareGrams, lastDriedAt = measurement.at)
+            } else if (measurement.source == com.aadil.spool.core.model.WeightSource.NET) {
+                updated = updated.copy(dryBaselineWeight = null, dryBaselineTareGrams = null, lastDriedAt = null)
+            }
+        }
+        updateSpool(updated)
+        if (measurement != null) coverHistory(stored.id)
         return true
     }
 
@@ -243,7 +271,7 @@ interface SpoolDao {
         if (stored.uuid == filament.uuid) deleteSpool(stored)
     }
 
-    @Query("UPDATE filaments SET current_weight = :weight WHERE id = :id AND owner_id = :ownerId")
+    @Query("UPDATE filaments SET weight_verification = NULL, current_weight = :weight WHERE id = :id AND owner_id = :ownerId")
     suspend fun setUpdateOwnedWeight(ownerId: String, id: Int, weight: Double)
 
     @Transaction
@@ -253,7 +281,7 @@ interface SpoolDao {
         coverHistory(id)
     }
 
-    @Query("UPDATE filaments SET current_weight = :weight, last_weighed_tare_grams = :tare WHERE id = :id AND owner_id = :ownerId")
+    @Query("UPDATE filaments SET weight_verification = NULL, current_weight = :weight, last_weighed_tare_grams = :tare WHERE id = :id AND owner_id = :ownerId")
     suspend fun setUpdateOwnedWeightWithTare(ownerId: String, id: Int, weight: Double, tare: Double)
 
     @Transaction
@@ -263,7 +291,7 @@ interface SpoolDao {
         coverHistory(id)
     }
 
-    @Query("UPDATE filaments SET current_weight = :weight, last_weighed_tare_grams = :tare, dry_baseline_weight = :weight, dry_baseline_tare_grams = :tare, last_dried_at = :driedAt WHERE id = :id AND owner_id = :ownerId")
+    @Query("UPDATE filaments SET weight_verification = NULL, current_weight = :weight, last_weighed_tare_grams = :tare, dry_baseline_weight = :weight, dry_baseline_tare_grams = :tare, last_dried_at = :driedAt WHERE id = :id AND owner_id = :ownerId")
     suspend fun setMarkOwnedAsDried(ownerId: String, id: Int, weight: Double, tare: Double, driedAt: Long)
 
     @Transaction
@@ -293,4 +321,19 @@ interface SpoolDao {
         if (stored.uuid != log.uuid || stored.spoolId != log.spoolId) return
         if (restoreWeight) deleteLogAndRestoreCurrentWeight(stored) else deleteUsageLog(stored)
     }
+}
+
+private fun editedWeightVerification(stored: Filament, edited: Filament): String? {
+    if (edited.weightVerification != stored.weightVerification) {
+        val incoming = com.aadil.spool.core.model.decodeWeightVerification(edited.weightVerification)
+        if (incoming?.measurement?.let { it.previousGrams == stored.currentWeight && it.netGrams == edited.currentWeight } == true)
+            return edited.weightVerification
+    }
+    if (stored.currentWeight == edited.currentWeight && stored.totalWeight == edited.totalWeight && stored.material == edited.material)
+        return stored.weightVerification
+    val prior = com.aadil.spool.core.model.decodeWeightVerification(stored.weightVerification)
+    return com.aadil.spool.core.model.WeightVerification(prior?.kind ?: com.aadil.spool.core.model.RollKind.UNCONFIRMED,
+        com.aadil.spool.core.model.WeightMeasurement(com.aadil.spool.core.model.WeightSource.NET,
+            com.aadil.spool.core.model.WeightReason.CORRECTION, com.aadil.spool.core.model.currentTimeMillis(),
+            stored.currentWeight, edited.currentWeight)).encode()
 }

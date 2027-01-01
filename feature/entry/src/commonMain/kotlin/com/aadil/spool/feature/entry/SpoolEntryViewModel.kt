@@ -40,8 +40,20 @@ open class SpoolEntryViewModel(
 
     fun update(transform: SpoolEntryUiState.() -> SpoolEntryUiState) {
         if (_isLoading.value || _isSaving.value || saveCompleted.value) return
-        setDraft(_spoolEntryUiState.value.transform())
+        val next = _spoolEntryUiState.value.transform()
+        setDraft(if (next.currentWeight != _spoolEntryUiState.value.currentWeight) next.copy(scaleMeasurement = null) else next)
         _error.value = null
+    }
+
+    fun applyScaleMeasurement(weight: Double, tare: Double, approximate: Boolean) {
+        if (_isLoading.value || _isSaving.value || saveCompleted.value) return
+        val state = _spoolEntryUiState.value
+        val measurement = com.aadil.spool.core.model.WeightMeasurement(
+            if (approximate) com.aadil.spool.core.model.WeightSource.SCALE_PRESET else com.aadil.spool.core.model.WeightSource.SCALE_CUSTOM,
+            if (state.id == 0) com.aadil.spool.core.model.WeightReason.INITIAL else com.aadil.spool.core.model.WeightReason.WEIGH,
+            com.aadil.spool.core.model.currentTimeMillis(), if (state.id == 0) null else state.currentWeight.entryNumber(), weight, weight + tare, tare)
+        if (!measurement.isValid()) return
+        setDraft(state.copy(currentWeight = weight.toString(), scaleMeasurement = measurement))
     }
 
     fun loadSpool(id: Int, defaultCurrency: String? = null) {
@@ -122,7 +134,11 @@ open class SpoolEntryViewModel(
                         val uuid = savedStateHandle.get<String>("restockUuid") ?: fresh.uuid.also {
                             savedStateHandle["restockUuid"] = it
                         }
-                        fresh.copy(uuid = uuid)
+                        fresh.copy(uuid = uuid, weightVerification = com.aadil.spool.core.model.WeightVerification(
+                            com.aadil.spool.core.model.RollKind.SINGLE,
+                            com.aadil.spool.core.model.WeightMeasurement(com.aadil.spool.core.model.WeightSource.NET,
+                                com.aadil.spool.core.model.WeightReason.INITIAL, com.aadil.spool.core.model.currentTimeMillis(),
+                                null, extraWeight)).encode())
                     } else null
                     val toSave = if (edited.currentWeight != existing.currentWeight ||
                         edited.totalWeight != existing.totalWeight || edited.material != existing.material) {

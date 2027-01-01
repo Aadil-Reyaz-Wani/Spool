@@ -36,6 +36,16 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
         if (newRoll != null && spools.value.none { it.uuid == newRoll.uuid }) insertSpool(newRoll)
         return true
     }
+    override suspend fun recordWeightVerification(expected: Filament, kind: com.aadil.spool.core.model.RollKind,
+        measurement: com.aadil.spool.core.model.WeightMeasurement?): Boolean {
+        beforeWrite()
+        if (spools.value.find { it.id == expected.id } != expected) return false
+        val prior = com.aadil.spool.core.model.decodeWeightVerification(expected.weightVerification)
+        val verification = com.aadil.spool.core.model.WeightVerification(kind, measurement ?: prior?.measurement).encode()
+        spools.value = spools.value.map { if (it.id == expected.id) it.copy(
+            currentWeight = measurement?.netGrams ?: it.currentWeight, weightVerification = verification) else it }
+        return true
+    }
     override suspend fun setArchived(expected: Filament, archived: Boolean): Boolean {
         if (spools.value.find { it.id == expected.id } != expected) return false
         beforeWrite()

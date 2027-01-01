@@ -48,6 +48,7 @@ kotlin {
             kotlin.srcDir(generateAppConfig.map { it.outputs.files })
             dependencies {
                 implementation(libs.kotlinx.serialization.core)
+                implementation(libs.kotlinx.serialization.json)
                 implementation(libs.bignum)
             }
         }

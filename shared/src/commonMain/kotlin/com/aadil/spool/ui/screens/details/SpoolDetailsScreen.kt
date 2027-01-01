@@ -103,7 +103,10 @@ fun SpoolDetailsScreen(
     onPrintHistoryClick: () -> Unit,
     onMarkAsDried: (Double, Double) -> Unit,
     onWeighNow: (Double, Double) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    weightVerificationContent: @Composable () -> Unit = {},
+    onWeightCheckStarted: () -> Unit = {},
+    onScaleMeasurement: ((Double, Double, Boolean, Boolean) -> Unit)? = null,
 ) {
     var showAlertSheet by rememberSaveable { mutableStateOf(false) }
     Scaffold(
@@ -125,6 +128,9 @@ fun SpoolDetailsScreen(
     ) { paddingValues ->
 
         DetailsScreen(
+            weightVerificationContent = weightVerificationContent,
+            onWeightCheckStarted = onWeightCheckStarted,
+            onScaleMeasurement = onScaleMeasurement,
             historyCount = historyCount,
             deletionFailed = deletionFailed,
             archived = spoolDetails.archivedAt != null,
@@ -203,7 +209,10 @@ fun DetailsScreen(
     onPrintHistoryClick: () -> Unit,
     onMarkAsDried: (Double, Double) -> Unit,
     onWeighNow: (Double, Double) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    weightVerificationContent: @Composable () -> Unit = {},
+    onWeightCheckStarted: () -> Unit = {},
+    onScaleMeasurement: ((Double, Double, Boolean, Boolean) -> Unit)? = null,
 ) {
     val scrollState = rememberScrollState()
     var showDialog by rememberSaveable { mutableStateOf(false) }
@@ -224,7 +233,11 @@ fun DetailsScreen(
             onPrintHistoryClick = onPrintHistoryClick
         )
 
+        weightVerificationContent()
+
         if (!archived) MoistureCard(
+            onWeightCheckStarted = onWeightCheckStarted,
+            onScaleMeasurement = onScaleMeasurement,
             material = materialType,
             currentWeight = currentWeight,
             dryBaselineWeight = dryBaselineWeight,
@@ -654,7 +667,9 @@ fun MoistureCard(
     lastDriedAt: Long?,
     onMarkAsDried: (Double, Double) -> Unit,
     onWeighNow: (Double, Double) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWeightCheckStarted: () -> Unit = {},
+    onScaleMeasurement: ((Double, Double, Boolean, Boolean) -> Unit)? = null,
 ) {
     var showWeighDialog by rememberSaveable { mutableStateOf(false) }
     var markDriedMode by rememberSaveable { mutableStateOf(false) }
@@ -765,6 +780,7 @@ fun MoistureCard(
                     icon = Icons.Outlined.Scale,
                     contentDescription = stringResource(Res.string.moisture_weigh_now),
                     onClick = {
+                        onWeightCheckStarted()
                         markDriedMode = false
                         showWeighDialog = true
                     },
@@ -780,6 +796,7 @@ fun MoistureCard(
                     icon = Icons.Outlined.WaterDrop,
                     contentDescription = stringResource(Res.string.moisture_mark_dried),
                     onClick = {
+                        onWeightCheckStarted()
                         markDriedMode = true
                         showWeighDialog = true
                     },
@@ -795,6 +812,10 @@ fun MoistureCard(
 
     if (showWeighDialog) {
         ScaleWeightDialog(
+            onMeasurement = onScaleMeasurement?.let { callback -> { remaining, tare, approximate ->
+                callback(remaining, tare, approximate, markDriedMode)
+                showWeighDialog = false
+            } },
             initialTareGrams = initialTareGrams,
             onTareChange = {},
             onApply = { remaining, tare ->

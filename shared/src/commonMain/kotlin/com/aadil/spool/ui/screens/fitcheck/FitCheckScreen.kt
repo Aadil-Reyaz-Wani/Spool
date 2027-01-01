@@ -49,6 +49,8 @@ import com.aadil.spool.ui.components.SpoolButton
 import com.aadil.spool.ui.components.SpoolOutlinedTextField
 import com.aadil.spool.ui.theme.Dimens
 import org.jetbrains.compose.resources.stringResource
+import spool.shared.generated.resources.weight_match_needs_check
+import spool.shared.generated.resources.weight_match_explanation
 import spool.shared.generated.resources.Res
 import spool.shared.generated.resources.fit_check
 import spool.shared.generated.resources.fit_check_check
@@ -139,7 +141,8 @@ fun FitCheckScreen(
 
             if (uiState.checkedGrams > 0.0) {
                 val fitsList = uiState.results.filter { it.fits }
-                val noFits = uiState.results.filter { !it.fits }
+                val noFits = uiState.results.filter { !it.fits && !it.needsVerification }
+                val uncertain = uiState.results.filter { it.needsVerification }
                 if (fitsList.isNotEmpty()) {
                     item {
                         Text(
@@ -150,6 +153,13 @@ fun FitCheckScreen(
                     }
                     items(fitsList) { result ->
                         FitCheckCard(selectedCurrency = selectedCurrency, result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
+                    }
+                }
+                if (uncertain.isNotEmpty()) {
+                    item { Text(stringResource(Res.string.weight_match_needs_check), style = MaterialTheme.typography.titleMedium) }
+                    items(uncertain) { result ->
+                        FitCheckCard(selectedCurrency = selectedCurrency, result = result,
+                            gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
                     }
                 }
                 if (noFits.isNotEmpty()) {
@@ -217,6 +227,8 @@ private fun FitCheckCard(
                 text = result.spool.colorName,
                 style = MaterialTheme.typography.bodyMedium
             )
+            if (result.needsVerification) Text(stringResource(Res.string.weight_match_explanation),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             val cost = if (com.aadil.spool.core.model.hasRecordedPrice(result.spool.price, result.spool.priceKnown) && needed > 0.0)
                 com.aadil.spool.core.model.materialCost(result.spool.price, result.spool.totalWeight, needed) else null
             if (cost != null) {

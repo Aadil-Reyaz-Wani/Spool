@@ -105,6 +105,7 @@ class InventoryPullRemoteTest {
                 good.copy(snapshot = snapshot.copy(spool = snapshot.spool.copy(ownerId = "b"))),
                 good.copy(snapshot = snapshot.copy(spool = snapshot.spool.copy(revision = 0))),
                 good.copy(snapshot = snapshot.copy(spool = snapshot.spool.copy(currentWeight = -1.0))),
+                good.copy(snapshot = snapshot.copy(spool = snapshot.spool.copy(weightVerification = "{}"))),
                 good.copy(snapshot = snapshot.copy(spool = snapshot.spool.copy(uuid = "not-a-uuid"))),
                 good.copy(snapshot = snapshot.copy(logs = snapshot.logs + snapshot.logs)),
                 good.copy(snapshot = snapshot.copy(logs = listOf(snapshot.logs.single().copy(ownerId = "b")))),

@@ -44,7 +44,10 @@ class InventoryRegressionTest {
     private fun restored(handle: SavedStateHandle) = SavedStateHandle(handle.keys().associateWith { handle.get<Any?>(it) })
 
     @Test fun fitCheckRestoresScalarInputAndRecomputesResultsFromCurrentInventory() = runTest {
-        val repo = FakeSpoolRepository(listOf(testSpool()))
+        val repo = FakeSpoolRepository(listOf(testSpool().copy(weightVerification = com.aadil.spool.core.model.WeightVerification(
+            com.aadil.spool.core.model.RollKind.SINGLE, com.aadil.spool.core.model.WeightMeasurement(
+                com.aadil.spool.core.model.WeightSource.NET, com.aadil.spool.core.model.WeightReason.CONFIRM,
+                123, null, 1000.0)).encode())))
         val saved = SavedStateHandle()
         val vm = keep(FitCheckViewModel(repo, saved))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
@@ -55,7 +58,10 @@ class InventoryRegressionTest {
         assertTrue(vm.uiState.value.results.single().fits)
         // This is the saved-state boundary that previously contained non-parcelable result objects.
         assertTrue(saved.keys().all { saved.get<Any?>(it) is String || saved.get<Any?>(it) is Double || saved.get<Any?>(it) is Boolean })
-        repo.spools.value = listOf(testSpool().copy(currentWeight = 400.0))
+        repo.spools.value = listOf(testSpool().copy(weightVerification = com.aadil.spool.core.model.WeightVerification(
+            com.aadil.spool.core.model.RollKind.SINGLE, com.aadil.spool.core.model.WeightMeasurement(
+                com.aadil.spool.core.model.WeightSource.NET, com.aadil.spool.core.model.WeightReason.CONFIRM,
+                123, null, 1000.0)).encode()).copy(currentWeight = 400.0))
         val recreated = keep(FitCheckViewModel(repo, restored(saved)))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { recreated.uiState.collect {} }
         recreated.initialize(0.0)
@@ -67,7 +73,10 @@ class InventoryRegressionTest {
     }
 
     @Test fun fitCheckUsesSubmittedWeightUntilNextCheck() = runTest {
-        val vm = keep(FitCheckViewModel(FakeSpoolRepository(listOf(testSpool())), SavedStateHandle()))
+        val vm = keep(FitCheckViewModel(FakeSpoolRepository(listOf(testSpool().copy(weightVerification = com.aadil.spool.core.model.WeightVerification(
+            com.aadil.spool.core.model.RollKind.SINGLE, com.aadil.spool.core.model.WeightMeasurement(
+                com.aadil.spool.core.model.WeightSource.NET, com.aadil.spool.core.model.WeightReason.CONFIRM,
+                123, null, 1000.0)).encode()))), SavedStateHandle()))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         vm.initialize(1000.0)
         vm.updateGrams("2000")

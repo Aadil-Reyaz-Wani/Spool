@@ -66,6 +66,29 @@ class InventoryRecoveryTest {
         try { f.block() } finally { f.close(); listOf("", "-wal", "-shm").forEach { NSFileManager.defaultManager.removeItemAtPath(path + it, null) } }
     }
 
+    @Test fun weightEvidenceSurvivesPullReopenDeletionPreviewAndRestoredCopy() = runBlocking {
+        fixture {
+            val evidence = WeightVerification(RollKind.POOLED, WeightMeasurement(WeightSource.SCALE_PRESET,
+                WeightReason.WEIGH, 1234, 1000.0, 900.0, 1040.0, 140.0)).encode()
+            val original = snapshot().let { it.copy(spool = it.spool.copy(weightVerification = evidence)) }
+            sync.applyRemoteSnapshot("a", original)
+            restart()
+            val parent = db.spoolDao().getOwnedSpools("a").first().single()
+            assertEquals(evidence, parent.weightVerification)
+            db.spoolDao().deleteOwnedSpool("a", parent)
+            val saved = preview()
+            assertEquals(evidence, saved.version.spool.weightVerification)
+            assertEquals(InventoryRecoveryResult.Restored, repository().restore(ready(), saved))
+            val copy = db.spoolDao().getOwnedSpools("a").first().single()
+            assertEquals(evidence, copy.weightVerification)
+            assertFalse(decodeWeightVerification(copy.weightVerification)!!.readyForMatch)
+            assertEquals(900.0, copy.currentWeight)
+            assertEquals(1, sync.logsForSpool(copy.id).size)
+            val payload = Json.parseToJsonElement(db.inventorySyncDao().currentSpoolSnapshot("a", copy.uuid)!!).jsonObject
+            assertEquals(evidence, payload.getValue("weight_verification").jsonPrimitive.content)
+        }
+    }
+
     @Test fun decimalBasisAndFreeUnknownStatesSurvivePullReopenAndRecoveryCopy() = runBlocking {
         fixture {
             val original = snapshot().let { it.copy(spool=it.spool.copy(price=0.0,priceKnown=false),

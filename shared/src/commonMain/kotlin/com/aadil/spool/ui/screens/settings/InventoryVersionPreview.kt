@@ -15,10 +15,24 @@ import spool.shared.generated.resources.*
 
 @Composable
 internal fun inventoryVersionFields(spool: RemoteInventorySpool, currency: String): List<Pair<String, String>> {
+    val weightRecord = com.aadil.spool.core.model.decodeWeightVerification(spool.weightVerification)
     val empty = stringResource(Res.string.conflict_not_set)
     @Composable fun grams(value: Double?) = value?.let { stringResource(Res.string.conflict_grams, it.toString()) } ?: empty
     @Composable fun temperature(value: Int) = stringResource(Res.string.conflict_temperature, value)
     return listOf(
+        stringResource(Res.string.weight_record_heading) to stringResource(when (weightRecord?.kind) {
+            com.aadil.spool.core.model.RollKind.SINGLE -> Res.string.weight_single_roll
+            com.aadil.spool.core.model.RollKind.POOLED -> Res.string.weight_pooled_roll
+            else -> Res.string.weight_unconfirmed_roll
+        }),
+        stringResource(Res.string.weight_record_measurement) to (weightRecord?.measurement?.let {
+            val method = stringResource(when (it.source) {
+                com.aadil.spool.core.model.WeightSource.NET -> Res.string.weight_source_net
+                com.aadil.spool.core.model.WeightSource.SCALE_CUSTOM -> Res.string.weight_source_scale
+                com.aadil.spool.core.model.WeightSource.SCALE_PRESET -> Res.string.weight_source_approximate
+            })
+            stringResource(Res.string.weight_record_summary, it.netGrams.toString(), it.at.toReadableDate(), method)
+        } ?: empty),
         stringResource(Res.string.archive_status) to stringResource(if (spool.archivedAt == null) Res.string.archive_active else Res.string.archive_archived),
         stringResource(Res.string.conflict_brand) to spool.brand.ifBlank { empty },
         stringResource(Res.string.conflict_material) to spool.material.ifBlank { empty },

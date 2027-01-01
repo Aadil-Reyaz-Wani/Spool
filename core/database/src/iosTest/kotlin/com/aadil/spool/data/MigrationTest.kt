@@ -37,7 +37,7 @@ class MigrationTest {
     private val driver = BundledSQLiteDriver()
 
     @Test fun everySupportedVersionPreservesInventoryAndReopenKeepsIdentities() = runBlocking {
-        for (version in 10..26) withDatabaseFile { path ->
+        for (version in 10..27) withDatabaseFile { path ->
             createLegacy(path, version, populated = true)
             val before = snapshot(path, version)
             val database = open(path)
@@ -66,7 +66,7 @@ class MigrationTest {
             }
             assertEquals(before, snapshot(path, version), "All pre-existing fields from version $version")
             driver.open(path).use {
-                assertEquals(listOf(listOf("27")), it.rows("PRAGMA user_version"))
+                assertEquals(listOf(listOf("28")), it.rows("PRAGMA user_version"))
                 assertTrue(it.rows("PRAGMA foreign_key_check").isEmpty())
                 assertEquals(listOf(listOf("ok")), it.rows("PRAGMA integrity_check"))
             }
@@ -447,6 +447,27 @@ class MigrationTest {
         }
     }
 
+    @Test fun weightUpgradePreservesLegacyRowsQueueAndFrozenBytesWithoutInferringVerification() = runBlocking {
+        withDatabaseFile { path ->
+            createLegacy(path, 27, populated = true)
+            driver.open(path).use {
+                it.execSQL("UPDATE filaments SET owner_id='account-a' WHERE id=7")
+                it.execSQL("INSERT INTO inventory_upload_batches SELECT owner_id,uuid,'frozen-weight',0,'original weight request','[]',NULL FROM filaments WHERE id=7")
+            }
+            val before = snapshot(path, 27)
+            val db = open(path)
+            try {
+                val spool = db.spoolDao().getSpool(7).first()!!
+                assertNull(spool.weightVerification)
+                assertEquals("original weight request", db.inventorySyncDao().batch("account-a", spool.uuid)!!.request)
+                assertEquals(before, snapshot(path, 27))
+                db.spoolDao().updateSpool(spool.copy(note = "Weight metadata still unknown"))
+                val payload = Json.parseToJsonElement(db.spoolDao().pendingInventoryChanges("account-a").last().payload).jsonObject
+                assertTrue("weight_verification" in payload)
+            } finally { db.close() }
+        }
+    }
+
     @Test fun costBasisUpgradeKeepsLegacyAmountsQueueAndFrozenBytes() = runBlocking {
         withDatabaseFile { path ->
             createLegacy(path, 26, populated = true)
@@ -539,7 +560,7 @@ class MigrationTest {
                     val columns = entity.jsonObject["fields"]!!.jsonArray.map { it.jsonObject["columnName"]!!.jsonPrimitive.content }
                     val fixtures = if (table == "filaments") spoolRows else logRows
                     fixtures.forEach { fixture ->
-                        val row = mapOf("owner_id" to "''", "stock_covered" to "0", "currency_code" to "NULL", "archived_at" to "NULL") + fixture + ("uuid" to "'00000000-0000-4000-8000-${fixture.getValue("id").padStart(12, '0')}'")
+                        val row = mapOf("owner_id" to "''", "stock_covered" to "0", "currency_code" to "NULL", "archived_at" to "NULL", "price_known" to "NULL", "cost_basis_amount" to "NULL", "cost_basis_grams" to "NULL", "weight_verification" to "NULL") + fixture + ("uuid" to "'00000000-0000-4000-8000-${fixture.getValue("id").padStart(12, '0')}'")
                         connection.execSQL("INSERT INTO `$table` (${columns.joinToString { "`$it`" }}) VALUES (${columns.joinToString { row.getValue(it) }})")
                     }
                     connection.execSQL("UPDATE sqlite_sequence SET seq = ${if (table == "filaments") 900 else 1200} WHERE name = '$table'")

@@ -39,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -70,6 +71,7 @@ import com.aadil.spool.core.model.toParseLocalizedDouble
 @Composable
 fun EntryFields(
     uiState: SpoolEntryUiState,
+    onMeasuredWeight: ((Double, Double, Boolean) -> Unit)? = null,
     onBrandValueChange: (String) -> Unit,
     onMaterialValueChange: (String) -> Unit,
     onPriceValueChange: (String) -> Unit,
@@ -96,8 +98,8 @@ fun EntryFields(
     errorMessage: String? = null,
 ) {
     val scrollState = rememberScrollState()
-    var showScaleDialog by remember { mutableStateOf(false) }
-    var tareGrams by remember { mutableStateOf(SpoolLists.DEFAULT_TARE_GRAMS) }
+    var showScaleDialog by rememberSaveable { mutableStateOf(false) }
+    var tareGrams by rememberSaveable { mutableStateOf(SpoolLists.DEFAULT_TARE_GRAMS) }
 
     Column(
         modifier = modifier
@@ -349,6 +351,10 @@ fun EntryFields(
 
     if (showScaleDialog) {
         ScaleWeightDialog(
+            onMeasurement = onMeasuredWeight?.let { callback -> { weight, tare, approximate ->
+                callback(weight, tare, approximate)
+                showScaleDialog = false
+            } },
             initialTareGrams = tareGrams,
             onTareChange = { tareGrams = it },
             onApply = { remaining, _ ->

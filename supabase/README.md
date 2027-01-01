@@ -749,3 +749,53 @@ security findings remain unchanged: four intentional authenticated definer RPC
 advisories and leaked-password protection disabled on the Free plan. No new
 security finding was introduced. Physical-device verification of Room 27 and the
 new synced fields remains a separate test step.
+
+
+## Weight verification
+
+Migration `20261231135923_weight_verification.sql` was deployed on 31 December
+2026 before installing the Room 28 test build. The exact migration SQL is recorded
+in schema_migrations. The app uploads the new `weight_verification` field; the
+matching RPC is now deployed. This backend deployment does not publish an app
+release.
+
+The nullable text column holds a bounded serialized record of physical-roll
+identity and the latest measurement method, timestamp, previous/net/gross/tare
+weights and reason. Old inventory remains NULL. Validation rejects malformed,
+nonfinite, negative and inconsistent scale records. The private validator has no
+client EXECUTE grant. No auth/provider or RLS policy changes are included.
+
+Old writers omitting the new field preserve it on unrelated edits. If they change
+stock, material or capacity, their write clears the measurement claim while
+retaining physical-roll identity. This conservatively requests confirmation on
+the new client. Receipt replay, ownership checks, revisions and deletion behaviour
+remain in the existing upload protocol. Saved records travel through pull,
+conflicts, archive and recovery copies. No migration guesses pooled entries,
+reassigns historical usage or reprices inventory.
+
+Rehearse the populated upgrade and all SQL regression suites without connecting
+to production:
+
+```sh
+node supabase/tests/run_weight_verification_upgrade.mjs /path/to/pglite/dist/index.js
+```
+
+This rehearsal also verifies unchanged old values, queued legacy requests, frozen
+receipt replay, RPC security metadata and full rollback after a forced failure.
+Live preflight matched the expected previous migration and exact upload body.
+Deployment checked original data and existing policies/table/RPC permissions in
+the same transaction, rolling back on any mismatch, and recorded the exact SQL
+atomically. All eleven live rollback-only SQL suites passed. Existing data and
+security fingerprints matched preflight after those suites. Security advisor
+identities remained unchanged at five existing findings. The new validator is
+not executable by anon/authenticated roles. Device acceptance results are tracked
+in the local audit notes; iOS UI and two-device acceptance remain separate.
+
+
+Targeted Android Room 27 to 28 acceptance completed on 1 January 2027: legacy
+identity remains unknown, approximate/custom tare and net records sync, offline
+measurement confirmation survives restart and reconnect, and recovery copies
+retain the record and historical cost basis. Existing phone inventory is checked
+against its pre-test snapshot. Landscape keyboard dialog issues found in the
+pass were corrected in shared Compose and retested on the same device. No app
+release, git commit or push is included in this deployment/test step.

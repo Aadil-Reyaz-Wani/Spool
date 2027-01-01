@@ -31,14 +31,14 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
 
 internal val inventoryOutboxCallback = object : RoomDatabase.Callback() {
     override fun onCreate(connection: SQLiteConnection) {
-        installInventoryOutbox(connection, checkpoints = true, currencies = true, archives = true, costs = true)
-        installInventoryRecovery(connection, checkpoints = true, currencies = true, archives = true, costs = true)
+        installInventoryOutbox(connection, checkpoints = true, currencies = true, archives = true, costs = true, weights = true)
+        installInventoryRecovery(connection, checkpoints = true, currencies = true, archives = true, costs = true, weights = true)
         installInventoryRecoveryRemovals(connection)
     }
 }
 
 /** Triggers run in the writer's transaction, including bulk updates and foreign-key cascades. */
-internal fun installInventoryOutbox(connection: SQLiteConnection, checkpoints: Boolean = false, currencies: Boolean = false, archives: Boolean = false, costs: Boolean = false) {
+internal fun installInventoryOutbox(connection: SQLiteConnection, checkpoints: Boolean = false, currencies: Boolean = false, archives: Boolean = false, costs: Boolean = false, weights: Boolean = false) {
     connection.execSQL("CREATE TABLE IF NOT EXISTS inventory_remote_apply (owner_id TEXT NOT NULL PRIMARY KEY)")
     fun trigger(name: String, event: String, table: String, condition: String, body: String) {
         val owner = when (table) {
@@ -54,14 +54,14 @@ internal fun installInventoryOutbox(connection: SQLiteConnection, checkpoints: B
                 "FROM usage_log l WHERE l.spoolId = NEW.id AND OLD.owner_id = ''")
         } else ""
         trigger("outbox_spool_${event.lowercase()}", "AFTER $event", "filaments", "NEW.owner_id != ''",
-            enqueue("NEW.owner_id", "spool", "NEW.uuid", "NEW.uuid", "upsert", spoolPayload("NEW", currencies, archives, costs)) + importedHistory)
+            enqueue("NEW.owner_id", "spool", "NEW.uuid", "NEW.uuid", "upsert", spoolPayload("NEW", currencies, archives, costs, weights)) + importedHistory)
         trigger("outbox_log_${event.lowercase()}", "AFTER $event", "usage_log", "EXISTS (SELECT 1 FROM filaments WHERE id = NEW.spoolId AND owner_id != '')",
             enqueue("f.owner_id", "usage_log", "NEW.uuid", "f.uuid", "upsert", logPayload("NEW", "f.uuid", checkpoints, currencies, costs), "FROM filaments f WHERE f.id = NEW.spoolId"))
     }
     // Capture child snapshots before CASCADE removes them and their owner/parent lookup disappears.
     trigger("outbox_spool_delete", "BEFORE DELETE", "filaments", "OLD.owner_id != ''",
         enqueue("OLD.owner_id", "usage_log", "l.uuid", "OLD.uuid", "delete", logPayload("l", "OLD.uuid", checkpoints, currencies, costs), "FROM usage_log l WHERE l.spoolId = OLD.id") +
-            enqueue("OLD.owner_id", "spool", "OLD.uuid", "OLD.uuid", "delete", spoolPayload("OLD", currencies, archives, costs)))
+            enqueue("OLD.owner_id", "spool", "OLD.uuid", "OLD.uuid", "delete", spoolPayload("OLD", currencies, archives, costs, weights)))
     trigger("outbox_log_delete", "AFTER DELETE", "usage_log", "EXISTS (SELECT 1 FROM filaments WHERE id = OLD.spoolId AND owner_id != '')",
         enqueue("f.owner_id", "usage_log", "OLD.uuid", "f.uuid", "delete", logPayload("OLD", "f.uuid", checkpoints, currencies, costs), "FROM filaments f WHERE f.id = OLD.spoolId"))
 }
@@ -73,11 +73,11 @@ private fun enqueue(owner: String, type: String, uuid: String, spoolUuid: String
 """.trimIndent()
 
 // Version 1 payloads use stable UUID relationships; device-local integer IDs never leave Room.
-internal fun spoolPayload(row: String, currencies: Boolean = false, archives: Boolean = false, costs: Boolean = false): String = jsonPayload(row, listOf(
+internal fun spoolPayload(row: String, currencies: Boolean = false, archives: Boolean = false, costs: Boolean = false, weights: Boolean = false): String = jsonPayload(row, listOf(
     "uuid", "brand", "material", "color_name", "color_hex", "total_weight", "current_weight",
     "temp_nozzle", "temp_bed", "note", "price", "timestamp", "dry_baseline_weight",
     "dry_baseline_tare_grams", "last_weighed_tare_grams", "last_dried_at",
-) + (if (currencies) listOf("currency_code") else emptyList()) + (if (archives) listOf("archived_at") else emptyList()) + (if (costs) listOf("price_known") else emptyList()))
+) + (if (currencies) listOf("currency_code") else emptyList()) + (if (archives) listOf("archived_at") else emptyList()) + (if (costs) listOf("price_known") else emptyList()) + (if (weights) listOf("weight_verification") else emptyList()))
 
 private fun logPayload(row: String, spoolUuid: String, checkpoints: Boolean = false, currencies: Boolean = false, costs: Boolean = false): String = jsonPayload(row, listOf(
     "uuid", "title", "grams_used", "timestamp", "is_failure", "price_per_print",

@@ -1,6 +1,7 @@
 package com.aadil.spool.ui.common
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -13,7 +14,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LineWeight
 import androidx.compose.material.icons.outlined.MonitorWeight
 import androidx.compose.material.icons.outlined.Scale
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -27,10 +27,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import org.jetbrains.compose.resources.stringResource
 import spool.shared.generated.resources.Res
 import spool.shared.generated.resources.btn_cancel
@@ -51,6 +52,8 @@ import com.aadil.spool.core.model.computeRemainingWeight
 import com.aadil.spool.core.model.isWeighInSuspicious
 import com.aadil.spool.core.model.toParseLocalizedDouble
 import com.aadil.spool.ui.components.SpoolDropDownMenu
+import com.aadil.spool.ui.components.SpoolInputDialog
+import com.aadil.spool.ui.components.SpoolHeadingText
 import com.aadil.spool.ui.components.SpoolOutlinedTextField
 import com.aadil.spool.ui.theme.Dimens
 
@@ -60,7 +63,11 @@ fun ScaleWeightDialog(
     onTareChange: (Double) -> Unit,
     onApply: (remainingGrams: Double, tareGrams: Double) -> Unit,
     onDismiss: () -> Unit,
-    expectedRemainingGrams: Double? = null
+    expectedRemainingGrams: Double? = null,
+    onMeasurement: ((Double, Double, Boolean) -> Unit)? = null,
+    dismissAfterApply: Boolean = true,
+    busy: Boolean = false,
+    errorMessage: String? = null,
 ) {
     val presets = SpoolLists.emptySpoolWeights
     val matchedPreset = presets.firstOrNull { it.grams == initialTareGrams }
@@ -78,34 +85,20 @@ fun ScaleWeightDialog(
     }
     val remaining = tareGrams?.let { tare -> gross.toParseLocalizedDouble()?.let { computeRemainingWeight(it, tare) } }
 
-    AlertDialog(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                color = MaterialTheme.colorScheme.surface,
-                shape = MaterialTheme.shapes.medium
-            ),
-        shape = MaterialTheme.shapes.medium,
-        onDismissRequest = onDismiss,
-        icon = {
-            Icon(
-                imageVector = Icons.Outlined.Scale,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(Dimens.IconLarge)
-            )
-        },
-        title = {
-            Text(
-                text = stringResource(Res.string.heading_weigh_in),
-                color = MaterialTheme.colorScheme.onSurface
-            )
-        },
+    SpoolInputDialog(
+        onDismissRequest = { if (!busy) onDismiss() },
         text = {
             Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
+                // The heading scrolls with inputs instead of consuming the keyboard's remaining space.
+                SpoolHeadingText(stringResource(Res.string.heading_weigh_in), Icons.Outlined.Scale,
+                    modifier = Modifier.semantics { heading() })
+                Spacer(Modifier.height(Dimens.PaddingSmall))
+                if (errorMessage != null) Text(errorMessage, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
                 SpoolOutlinedTextField(
                     value = gross,
                     onValueChange = { gross = it },
@@ -184,11 +177,12 @@ fun ScaleWeightDialog(
                 onClick = {
                     if (remaining != null && tareGrams != null) {
                         onTareChange(tareGrams)
-                        onApply(remaining, tareGrams)
+                        if (onMeasurement != null) onMeasurement(remaining, tareGrams, !isCustom)
+                        else onApply(remaining, tareGrams)
                     }
-                    onDismiss()
+                    if (dismissAfterApply) onDismiss()
                 },
-                enabled = remaining != null,
+                enabled = remaining != null && !busy,
                 shape = MaterialTheme.shapes.small,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -198,9 +192,9 @@ fun ScaleWeightDialog(
                 Icon(
                     imageVector = Icons.Outlined.Scale,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(Dimens.IconSmall)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(Dimens.PaddingSmall))
                 Text(
                     text = stringResource(if (remaining == 0.0) Res.string.weigh_in_mark_empty else Res.string.weigh_in_apply),
                     fontWeight = FontWeight.Bold
@@ -208,7 +202,7 @@ fun ScaleWeightDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, enabled = !busy) {
                 Text(
                     text = stringResource(Res.string.btn_cancel),
                     color = MaterialTheme.colorScheme.onBackground

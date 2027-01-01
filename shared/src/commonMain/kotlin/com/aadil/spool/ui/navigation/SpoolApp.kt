@@ -253,6 +253,7 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                         safePopBackStack()
                     },
                     uiState = spoolEntryUiState,
+                    onMeasuredWeight = spoolEntryViewModel::applyScaleMeasurement,
                     onBrandValueChange = { newValue ->
                         spoolEntryViewModel.update { copy(brand = newValue) }
                     },
@@ -313,6 +314,13 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                 }
                 LaunchedEffect(spoolDeletionCompleted) { if (spoolDeletionCompleted) safePopBackStack() }
                 SpoolDetailsScreen(
+                    weightVerificationContent = {
+                        com.aadil.spool.ui.screens.details.WeightVerificationCard(spoolDetails, spoolDetailsViewModel)
+                    },
+                    onWeightCheckStarted = { spoolDetailsViewModel.beginWeightCheck(spoolDetails, "") },
+                    onScaleMeasurement = { weight, tare, approximate, dried ->
+                        spoolDetailsViewModel.recordScaleWeight(weight, tare, approximate, dried)
+                    },
                     spoolDetails = spoolDetails,
                     historyCount = spoolPrintUsageHistoryDetails.count { it.spoolId == entry.id },
                     deletionFailed = spoolDeletionFailed,

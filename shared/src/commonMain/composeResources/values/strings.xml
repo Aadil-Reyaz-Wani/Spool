@@ -401,4 +401,34 @@
     <string name="price_unknown">Price unknown</string>
     <string name="price_free">Free</string>
     <string name="purchase_price_hint">Leave blank if unknown. Enter 0 for a free roll.</string>
+
+    <string name="weight_record_heading">Weight record</string>
+    <string name="weight_single_roll">One physical roll</string>
+    <string name="weight_pooled_roll">Combined stock from several rolls</string>
+    <string name="weight_unconfirmed_roll">Physical roll not confirmed</string>
+    <string name="weight_source_net">Filament-only weight entered</string>
+    <string name="weight_source_scale">Scale with supplied empty-spool weight</string>
+    <string name="weight_source_approximate">Scale with approximate empty-spool weight</string>
+    <string name="weight_record_summary">Recorded %1$s g on %2$s. %3$s.</string>
+    <string name="weight_record_previous">Previously recorded: %1$s g</string>
+    <string name="weight_record_scale">Scale: %1$s g. Empty spool: %2$s g.</string>
+    <string name="weight_record_explanation">Prints logged since this record change the remaining weight. Confirm uncertain stock before choosing a roll for a print.</string>
+    <string name="weight_record_save_failed">Could not save, or this roll changed. Close this check and open it again to review the latest stock.</string>
+    <string name="weight_record_check">Check weight record</string>
+    <string name="weight_identity_question">Does this entry represent one physical roll?</string>
+    <string name="weight_confirm_one">One roll: confirm net weight</string>
+    <string name="weight_mark_pooled">Several rolls combined</string>
+    <string name="weight_mark_uncertain">I am not sure</string>
+    <string name="weight_pooled_explanation">Combined stock cannot supply a single-roll print. This marks the entry for clarification and keeps its weight and history. Record individual rolls separately after checking their weights.</string>
+    <string name="weight_net_explanation">Enter the filament remaining on this one roll, excluding the empty spool. Use Weigh now on the details screen if you need to calculate it.</string>
+    <string name="weight_confirm_net">Confirm filament weight</string>
+    <string name="weight_one_roll_scale">One roll: use a scale</string>
+    <string name="weight_match_needs_check">Check these weight records</string>
+    <string name="weight_match_explanation">Confirm one physical roll and its filament weight before relying on this result. Tap to check the weight record.</string>
+    <string name="weight_record_measurement">Last recorded measurement</string>
+    <string name="weight_reason_initial">Recorded when the roll was added</string>
+    <string name="weight_reason_confirmed">Filament weight confirmed by you</string>
+    <string name="weight_reason_corrected">Manual stock correction</string>
+    <string name="weight_reason_weighed">Roll weighed</string>
+    <string name="weight_reason_dried">Weight recorded after drying</string>
 </resources>

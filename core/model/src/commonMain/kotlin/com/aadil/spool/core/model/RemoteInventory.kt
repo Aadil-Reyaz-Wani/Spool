@@ -27,6 +27,7 @@ data class RemoteInventorySpool(
     @SerialName("currency_code") val currencyCode: String? = null,
     @SerialName("archived_at") val archivedAt: Long? = null,
     @SerialName("price_known") val priceKnown: Boolean? = null,
+    @SerialName("weight_verification") val weightVerification: String? = null,
 )
 
 @Serializable

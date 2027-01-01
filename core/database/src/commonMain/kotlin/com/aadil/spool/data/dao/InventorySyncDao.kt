@@ -95,7 +95,7 @@ interface InventorySyncDao {
 
     @Query("""SELECT json_object('version', 1, 'uuid', uuid, 'brand', brand, 'material', material,
         'color_name', color_name, 'color_hex', color_hex, 'total_weight', total_weight, 'current_weight', current_weight,
-        'temp_nozzle', temp_nozzle, 'temp_bed', temp_bed, 'note', note, 'price', price, 'currency_code', currency_code, 'archived_at', archived_at, 'price_known', price_known, 'timestamp', timestamp,
+        'temp_nozzle', temp_nozzle, 'temp_bed', temp_bed, 'note', note, 'price', price, 'currency_code', currency_code, 'archived_at', archived_at, 'price_known', price_known, 'weight_verification', weight_verification, 'timestamp', timestamp,
         'dry_baseline_weight', dry_baseline_weight, 'dry_baseline_tare_grams', dry_baseline_tare_grams,
         'last_weighed_tare_grams', last_weighed_tare_grams, 'last_dried_at', last_dried_at)
         FROM filaments WHERE owner_id = :ownerId AND uuid = :spoolUuid""")
@@ -260,7 +260,7 @@ interface InventorySyncDao {
                     note = remote.note, price = remote.price, timestamp = remote.timestamp,
                     dryBaselineWeight = remote.dryBaselineWeight, dryBaselineTareGrams = remote.dryBaselineTareGrams,
                     lastWeighedTareGrams = remote.lastWeighedTareGrams, lastDriedAt = remote.lastDriedAt,
-                    uuid = remote.uuid, ownerId = owner, currencyCode = remote.currencyCode, archivedAt = remote.archivedAt, priceKnown = remote.priceKnown)
+                    uuid = remote.uuid, ownerId = owner, currencyCode = remote.currencyCode, archivedAt = remote.archivedAt, priceKnown = remote.priceKnown, weightVerification = remote.weightVerification)
                 val id = if (existing == null) insertRemoteSpool(row).toInt() else {
                     updateRemoteSpool(row)
                     existing.id

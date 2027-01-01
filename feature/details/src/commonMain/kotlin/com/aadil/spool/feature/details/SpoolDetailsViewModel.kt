@@ -1,5 +1,7 @@
 package com.aadil.spool.feature.details
 
+import androidx.lifecycle.SavedStateHandle
+import com.aadil.spool.core.model.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.aadil.spool.core.data.repository.SpoolRepository
@@ -31,7 +33,8 @@ data class PrintObjectUiState(
 )
 
 open class SpoolDetailsViewModel(
-    private val spoolRepository: SpoolRepository
+    private val spoolRepository: SpoolRepository,
+    private val savedStateHandle: SavedStateHandle = SavedStateHandle(),
 ) : ViewModel() {
 
     private val _printObjectUiState = MutableStateFlow(PrintObjectUiState())
@@ -186,19 +189,89 @@ open class SpoolDetailsViewModel(
         _isError.value = null
     }
 
-    fun updateCurrentWeight(id: Int, weight: Double, tareGrams: Double) {
-        viewModelScope.launch {
-            spoolRepository.updateCurrentWeightWithTare(id, weight, tareGrams)
+    val weightDialog = savedStateHandle.getStateFlow("weightDialog", "")
+    val weightInput = savedStateHandle.getStateFlow("weightInput", "")
+    private val _weightBusy = MutableStateFlow(false)
+    val weightBusy = _weightBusy.asStateFlow()
+    private val _weightError = MutableStateFlow(false)
+    val weightError = _weightError.asStateFlow()
+
+    fun beginWeightCheck(expected: Filament, dialog: String = "choose") {
+        if (_weightBusy.value || expected.id == 0) return
+        savedStateHandle["weightBaseline"] = expected.toString()
+        savedStateHandle["weightId"] = expected.id
+        savedStateHandle["weightInput"] = expected.currentWeight.toString()
+        savedStateHandle["weightDialog"] = dialog
+        _weightError.value = false
+    }
+
+    fun weightDialogMode(mode: String) { if (!_weightBusy.value) savedStateHandle["weightDialog"] = mode }
+    fun updateWeightInput(value: String) { if (!_weightBusy.value) savedStateHandle["weightInput"] = value }
+    fun dismissWeightCheck() { if (!_weightBusy.value) savedStateHandle["weightDialog"] = "" }
+
+    fun confirmNetWeight() {
+        val grams = weightInput.value.toParseLocalizedDouble() ?: return
+        if (!grams.isFinite() || grams < 0) return
+        saveWeightCheck(RollKind.SINGLE) { expected ->
+            WeightMeasurement(WeightSource.NET, WeightReason.CONFIRM, currentTimeMillis(), expected.currentWeight, grams)
         }
+    }
+
+    fun clarifyRoll(kind: RollKind) {
+        if (kind == RollKind.SINGLE) return
+        saveWeightCheck(kind) { null }
+    }
+
+    private fun saveWeightCheck(kind: RollKind?, measurement: (Filament) -> WeightMeasurement?) {
+        if (_weightBusy.value) return
+        val id = savedStateHandle.get<Int>("weightId") ?: return
+        val baseline = savedStateHandle.get<String>("weightBaseline") ?: return
+        _weightBusy.value = true
+        _weightError.value = false
+        viewModelScope.launch {
+            try {
+                val expected = spoolRepository.getSpoolStream(id).first()
+                if (expected == null || expected.toString() != baseline) { _weightError.value = true; return@launch }
+                val identity = kind ?: decodeWeightVerification(expected.weightVerification)?.kind ?: RollKind.UNCONFIRMED
+                if (!spoolRepository.recordWeightVerification(expected, identity, measurement(expected))) {
+                    _weightError.value = true
+                } else savedStateHandle["weightDialog"] = ""
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) { _weightError.value = true }
+            finally { _weightBusy.value = false }
+        }
+    }
+
+    fun recordScaleWeight(weight: Double, tareGrams: Double, approximate: Boolean, dried: Boolean = false, confirmSingle: Boolean = false) {
+        saveWeightCheck(if (confirmSingle) RollKind.SINGLE else null) { expected ->
+            WeightMeasurement(if (approximate) WeightSource.SCALE_PRESET else WeightSource.SCALE_CUSTOM,
+                if (dried) WeightReason.DRIED else WeightReason.WEIGH, currentTimeMillis(), expected.currentWeight,
+                weight, weight + tareGrams, tareGrams)
+        }
+    }
+
+    fun updateCurrentWeight(id: Int, weight: Double, tareGrams: Double) {
+        val expected = spoolDetails.value
+        if (expected.id != id) return
+        beginWeightCheck(expected, "scale")
+        recordScaleWeight(weight, tareGrams, true)
     }
 
     fun markAsDried(id: Int, baselineWeight: Double, tareGrams: Double) {
-        viewModelScope.launch {
-            spoolRepository.markAsDried(id, baselineWeight, tareGrams, currentTimeMillis())
-        }
+        val expected = spoolDetails.value
+        if (expected.id != id) return
+        beginWeightCheck(expected, "dry")
+        recordScaleWeight(baselineWeight, tareGrams, true, dried = true)
     }
 
     fun loadSpool(id: Int) {
+        if (savedStateHandle.get<Int>("weightId")?.let { it != id } == true) {
+            savedStateHandle["weightDialog"] = ""
+            savedStateHandle["weightInput"] = ""
+            savedStateHandle.remove<String>("weightBaseline")
+            savedStateHandle.remove<Int>("weightId")
+            _weightError.value = false
+        }
         _archiveError.value = false
         _deleteCompleted.value = false
         _deleteError.value = false

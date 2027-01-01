@@ -9,7 +9,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 
-data class FitCheckResult(val spool: Filament, val fits: Boolean, val excess: Double)
+data class FitCheckResult(val spool: Filament, val fits: Boolean, val excess: Double,
+    val needsVerification: Boolean = false)
 
 data class FitCheckUiState(
     val gramsText: String = "",
@@ -30,7 +31,10 @@ class FitCheckViewModel(
             gramsText = text,
             checkedGrams = needed,
             results = if (needed > 0.0) {
-                spools.filter { it.archivedAt == null }.map { FitCheckResult(it, it.currentWeight >= needed, it.currentWeight - needed) }
+                spools.filter { it.archivedAt == null && it.currentWeight.isFinite() && it.currentWeight > 0 }.map {
+                    val needsVerification = com.aadil.spool.core.model.decodeWeightVerification(it.weightVerification)?.readyForMatch != true
+                    FitCheckResult(it, !needsVerification && it.currentWeight >= needed, it.currentWeight - needed, needsVerification)
+                }
                     .sortedWith(compareByDescending<FitCheckResult> { it.fits }
                         .thenBy { if (it.fits) it.excess else -it.excess })
             } else emptyList(),
