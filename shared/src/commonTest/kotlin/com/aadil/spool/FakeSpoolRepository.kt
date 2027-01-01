@@ -1,6 +1,8 @@
 package com.aadil.spool
 
 import com.aadil.spool.core.data.repository.SpoolRepository
+import com.aadil.spool.data.entity.PrintAttempt
+import com.aadil.spool.data.entity.printSnapshot
 import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.data.entity.UsageLog
 import kotlinx.coroutines.CompletableDeferred
@@ -9,6 +11,7 @@ import kotlinx.coroutines.flow.map
 
 internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : SpoolRepository {
     val spools = MutableStateFlow(initial)
+    val attempts = MutableStateFlow<List<PrintAttempt>>(emptyList())
     val logs = MutableStateFlow<List<UsageLog>>(emptyList())
     var writes = 0
     var failSaving = false
@@ -20,6 +23,29 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
         writes++
     }
 
+    override fun getPrintAttempts() = attempts
+    override suspend fun createPrintDraft(id: String, expected: Filament, grams: String, reserve: String, title: String): Boolean {
+        if (spools.value.none { it == expected }) return false
+        beforeWrite()
+        attempts.value += PrintAttempt(id,expected.ownerId,expected.id,expected.uuid,title,grams,reserve,
+            checkNotNull(expected.printSnapshot()),createdAt = 1)
+        return true
+    }
+    override suspend fun renamePrintDraft(id: String, title: String): Boolean {
+        beforeWrite()
+        attempts.value = attempts.value.map { if (it.id == id) it.copy(title = title.trim()) else it }
+        return true
+    }
+    override suspend fun startPrintTracking(id: String, title: String, allowTight: Boolean): Boolean {
+        beforeWrite()
+        attempts.value = attempts.value.map { if (it.id == id) it.copy(state = PrintAttempt.TRACKING,title = title,startedAt = 2) else it }
+        return true
+    }
+    override suspend fun cancelPrintAttempt(id: String, confirmedUnused: Boolean): Boolean {
+        beforeWrite()
+        attempts.value = attempts.value.filterNot { it.id == id }
+        return true
+    }
     override fun getAllSpools() = spools
     override fun getSpool(id: Int) = spools.map { rows -> rows.find { it.id == id } }
     override suspend fun insertSpool(filament: Filament) {

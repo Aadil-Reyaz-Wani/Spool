@@ -359,7 +359,7 @@
     <string name="low_stock_save_failed">Could not save alert settings. Your input is still here. Try saving again.</string>
     <string name="history_delete_failed">Could not delete this print. Its history was kept. Try again.</string>
     <string name="history_used_label">Used:</string>
-    <string name="print_insufficient_stock">Cannot log more than the remaining filament weight.</string>
+    <string name="print_insufficient_stock">Cannot log more than the available filament. Check active reservations in Find my spool.</string>
     <string name="print_required_fields">Enter a title and a valid positive weight.</string>
     <string name="print_save_failed">Could not save this print. Your input is still here. Try again.</string>
     <string name="faq_weight_question">How do I update remaining filament?</string>
@@ -455,4 +455,22 @@
     <string name="match_shortage">%1$s g short before reserve.</string>
     <string name="match_tight_warning">%1$s g below your reserve. Open this roll and check its weight before deciding to use it.</string>
     <string name="match_view_roll">View roll details</string>
+    <string name="print_use_roll">Use this roll</string>
+    <string name="print_default_title">%1$s %2$s print</string>
+    <string name="print_review">Review print</string>
+    <string name="print_tracking">Tracking on this device</string>
+    <string name="print_title">Print title</string>
+    <string name="print_save_title">Save title</string>
+    <string name="print_job_reserve">Print: %1$s g. Keep on the roll: %2$s g.</string>
+    <string name="print_local_only">Saved on this device for this account. Starting tracking holds filament here without deducting stock or controlling the printer. Other devices do not see this hold.</string>
+    <string name="print_start_tracking">Start tracking</string>
+    <string name="print_allow_tight">Allow starting below my reserve if there is still enough filament for the print.</string>
+    <string name="print_held">%1$s g held for this print. Physical stock has not been deducted.</string>
+    <string name="print_cancel_unused">Cancel unused print</string>
+    <string name="print_cancel_explanation">Only cancel if no filament was used. This releases the hold without changing stock. If material was consumed, keep this attempt so its usage can be recorded.</string>
+    <string name="print_confirm_unused">No filament used, cancel</string>
+    <string name="print_changed">Could not save this print. Check its title, current stock, weight record and reserved filament. Discard an unused draft and choose the roll again if its details changed.</string>
+    <string name="print_storage_error">Could not confirm that the print was saved. Check your saved attempts before trying again.</string>
+    <string name="print_available">Available on this device: %1$s g.</string>
+    <string name="print_after_job">After this print: %1$s g available on this device.</string>
 </resources>

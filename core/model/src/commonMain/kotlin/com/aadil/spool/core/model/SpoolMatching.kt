@@ -29,9 +29,14 @@ data class MatchStockBalance(
 /** Compare exact decimal balances before any UI formatting; the reserve stays on the roll. */
 fun matchStockBalance(stockGrams: Double, jobGrams: String, reserveGrams: String): MatchStockBalance? {
     if (!stockGrams.isFinite() || stockGrams < 0) return null
+    return matchStockBalance(BigDecimal.parseString(stockGrams.toString()).toStringExpanded(), jobGrams, reserveGrams)
+}
+
+fun matchStockBalance(stockGrams: String, jobGrams: String, reserveGrams: String): MatchStockBalance? {
+    val stock = BigDecimal.parseString(parseMatchGrams(stockGrams, allowZero = true) ?: return null)
     val job = BigDecimal.parseString(parseMatchGrams(jobGrams) ?: return null)
     val reserve = BigDecimal.parseString(parseMatchGrams(reserveGrams, allowZero = true) ?: return null)
-    val balance = BigDecimal.parseString(stockGrams.toString()) - job
+    val balance = stock - job
     val status = when {
         balance < BigDecimal.ZERO -> MatchStockStatus.SHORT
         balance < reserve -> MatchStockStatus.TIGHT

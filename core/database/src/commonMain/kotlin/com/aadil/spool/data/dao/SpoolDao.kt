@@ -1,5 +1,8 @@
 package com.aadil.spool.data.dao
 
+import com.aadil.spool.data.entity.PrintAttempt
+import com.aadil.spool.data.entity.printSnapshot
+import com.aadil.spool.core.model.*
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Insert
@@ -16,6 +19,75 @@ import kotlinx.coroutines.flow.first
 @Dao
 interface SpoolDao {
 
+    @Query("SELECT * FROM print_attempts WHERE ownerId = :ownerId AND state IN ('DRAFT', 'TRACKING') ORDER BY createdAt DESC, id")
+    fun openPrintAttempts(ownerId: String): Flow<List<PrintAttempt>>
+
+    @Query("SELECT * FROM print_attempts WHERE ownerId = :ownerId AND id = :id")
+    suspend fun printAttempt(ownerId: String, id: String): PrintAttempt?
+
+    @Query("SELECT grams FROM print_attempts WHERE ownerId = :ownerId AND spoolUuid = :uuid AND state = 'TRACKING'")
+    suspend fun printHolds(ownerId: String, uuid: String): List<String>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM print_attempts WHERE ownerId = :ownerId AND spoolUuid = :uuid AND grams = :grams AND reserve = :reserve AND spoolSnapshot = :snapshot AND state = 'DRAFT')")
+    suspend fun hasEquivalentPrintDraft(ownerId: String, uuid: String, grams: String, reserve: String, snapshot: String): Boolean
+
+    @Insert
+    suspend fun insertPrintAttempt(attempt: PrintAttempt)
+
+    @Query("UPDATE print_attempts SET title = :title WHERE ownerId = :ownerId AND id = :id AND state = 'DRAFT'")
+    suspend fun renamePrintDraft(ownerId: String, id: String, title: String): Int
+
+    @Query("UPDATE print_attempts SET state = 'TRACKING', title = :title, startedAt = :at WHERE ownerId = :ownerId AND id = :id AND state = 'DRAFT'")
+    suspend fun markPrintTracking(ownerId: String, id: String, title: String, at: Long): Int
+
+    @Query("UPDATE print_attempts SET state = 'CANCELLED' WHERE ownerId = :ownerId AND id = :id AND state IN ('DRAFT', 'TRACKING')")
+    suspend fun markPrintCancelled(ownerId: String, id: String)
+
+    @Transaction
+    suspend fun createPrintDraft(ownerId: String, id: String, expected: Filament, grams: String, reserve: String, title: String, at: Long): Boolean {
+        if (id.isBlank() || id.length > 64 || title.isBlank() || title.length > 160 || at < 0) return false
+        val job = parseMatchGrams(grams) ?: return false
+        val keep = parseMatchGrams(reserve, allowZero = true) ?: return false
+        val snapshot = expected.printSnapshot() ?: return false
+        printAttempt(ownerId, id)?.let {
+            return it.spoolUuid == expected.uuid && it.grams == job && it.reserve == keep && it.spoolSnapshot == snapshot
+        }
+        val spool = ownedSpool(ownerId, expected.id) ?: return false
+        if (spool != expected || spool.ownerId != ownerId || spool.archivedAt != null ||
+            decodeWeightVerification(spool.weightVerification)?.readyForMatch != true) return false
+        val available = availablePrintGrams(spool.currentWeight, printHolds(ownerId, spool.uuid)) ?: return false
+        val balance = matchStockBalance(available, job, keep) ?: return false
+        if (balance.status == MatchStockStatus.SHORT) return false
+        // A second tap after the first commit reopens the existing draft rather than creating another one.
+        if (hasEquivalentPrintDraft(ownerId, spool.uuid, job, keep, snapshot)) return true
+        insertPrintAttempt(PrintAttempt(id, ownerId, spool.id, spool.uuid, title.trim(), job, keep, snapshot, createdAt = at))
+        return true
+    }
+
+    @Transaction
+    suspend fun startPrintTracking(ownerId: String, id: String, title: String, allowTight: Boolean, at: Long): Boolean {
+        val attempt = printAttempt(ownerId, id) ?: return false
+        if (attempt.state == PrintAttempt.TRACKING) return true // Retry returns the existing hold.
+        if (attempt.state != PrintAttempt.DRAFT || title.isBlank() || title.length > 160 || at < 0) return false
+        val spool = ownedSpool(ownerId, attempt.spoolId) ?: return false
+        if (spool.uuid != attempt.spoolUuid || spool.archivedAt != null || spool.printSnapshot() != attempt.spoolSnapshot ||
+            decodeWeightVerification(spool.weightVerification)?.readyForMatch != true) return false
+        val available = availablePrintGrams(spool.currentWeight, printHolds(ownerId, spool.uuid)) ?: return false
+        val balance = matchStockBalance(available, attempt.grams, attempt.reserve) ?: return false
+        if (balance.status == MatchStockStatus.SHORT || (balance.status == MatchStockStatus.TIGHT && !allowTight)) return false
+        return markPrintTracking(ownerId, id, title.trim(), at) == 1
+    }
+
+    @Transaction
+    suspend fun cancelPrintAttempt(ownerId: String, id: String, confirmedUnused: Boolean): Boolean {
+        val attempt = printAttempt(ownerId, id) ?: return false
+        if (attempt.state == PrintAttempt.CANCELLED) return true
+        if (attempt.state == PrintAttempt.TRACKING && !confirmedUnused) return false
+        if (attempt.state != PrintAttempt.DRAFT && attempt.state != PrintAttempt.TRACKING) return false
+        markPrintCancelled(ownerId, id)
+        return true
+    }
+
     @Query("SELECT * FROM pending_inventory_changes WHERE owner_id = :ownerId AND acknowledged_at IS NULL ORDER BY id LIMIT :limit")
     suspend fun pendingInventoryChanges(ownerId: String, limit: Int = 100): List<PendingInventoryChange>
 
@@ -26,6 +98,9 @@ interface SpoolDao {
         if (spool.archivedAt != null) return false
         val remaining = spool.currentWeight - log.gramsUsed
         if (remaining < 0) return false
+        val available = availablePrintGrams(spool.currentWeight, printHolds(ownerId, spool.uuid)) ?: return false
+        val usage = availablePrintGrams(log.gramsUsed, emptyList()) ?: return false
+        if (matchStockBalance(available, usage, "0")?.status != MatchStockStatus.FIT) return false
         // A concurrent purchase-currency correction must not relabel a stale cost estimate.
         if (log.currencyCode != spool.currencyCode ||
             !com.aadil.spool.core.model.validPriceState(log.pricePerPrint, log.priceKnown) ||
@@ -158,6 +233,12 @@ interface SpoolDao {
         if (!stored.stockCovered && delta != 0.0) {
             val remaining = getCurrentWeight(stored.spoolId) - delta
             if (!remaining.isFinite() || remaining < 0) return false
+            if (delta > 0) {
+                val spool = getSpool(stored.spoolId).first() ?: return false
+                val available = availablePrintGrams(spool.currentWeight, printHolds(spool.ownerId, spool.uuid)) ?: return false
+                val extra = availablePrintGrams(delta, emptyList()) ?: return false
+                if (matchStockBalance(available, extra, "0")?.status != MatchStockStatus.FIT) return false
+            }
             adjustHistoryWeight(stored.spoolId, delta)
         }
         // An editor opened before a weigh-in cannot clear the new checkpoint.
@@ -196,10 +277,14 @@ interface SpoolDao {
     @Query("UPDATE filaments SET owner_id = :ownerId WHERE owner_id = ''")
     suspend fun claimGuestSpools(ownerId: String): Int
 
+    @Query("UPDATE print_attempts SET ownerId = :ownerId WHERE ownerId = ''")
+    suspend fun claimGuestPrintAttempts(ownerId: String)
+
     @Transaction
     suspend fun importGuestInventory(ownerId: String): Int {
         require(ownerId.isNotBlank())
         // One atomic ownership transfer; IDs, UUIDs, history and every inventory value stay intact.
+        claimGuestPrintAttempts(ownerId)
         return claimGuestSpools(ownerId)
     }
 

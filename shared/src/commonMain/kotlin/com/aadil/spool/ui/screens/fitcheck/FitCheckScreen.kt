@@ -3,6 +3,8 @@ package com.aadil.spool.ui.screens.fitcheck
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import com.aadil.spool.feature.dashboard.PrintActionError
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -20,11 +22,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.KeyboardType
 import com.aadil.spool.core.model.MatchStockStatus
@@ -44,37 +44,47 @@ import spool.shared.generated.resources.*
 
 @Composable
 fun FitCheckScreen(
-    gramsNeededInitial: Double = 0.0,
     uiState: FitCheckUiState,
     onGramsChange: (String) -> Unit,
     onReserveChange: (String) -> Unit,
     onMaterialChange: (String) -> Unit,
     onColorChange: (String) -> Unit,
     onCheck: () -> Unit,
+    onUseRoll: (FitCheckResult, String) -> Unit,
+    onPrintTitle: (String, String) -> Unit,
+    onSavePrintTitle: (String) -> Unit,
+    onStartPrint: (String, Boolean) -> Unit,
+    onCancelPrint: (String, Boolean) -> Unit,
     navigateUp: () -> Unit,
     onSpoolClick: (Int) -> Unit = {},
     onAddRoll: () -> Unit = {},
 ) {
-    var hasAutoFocused by rememberSaveable { mutableStateOf(false) }
     val keyboard = LocalSoftwareKeyboardController.current
-    val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) {
-        if (gramsNeededInitial == 0.0 && !hasAutoFocused) {
-            hasAutoFocused = true
-            focus.requestFocus()
-        }
+    val focusManager = LocalFocusManager.current
+    val listState = rememberLazyListState()
+    LaunchedEffect(uiState.attempts.firstOrNull()?.id) {
+        if (uiState.attempts.isNotEmpty()) listState.animateScrollToItem(0)
     }
-    Scaffold(topBar = {
+    Scaffold(modifier = Modifier.imePadding(), topBar = {
         SpoolAppBar(title = stringResource(Res.string.match_find_spool), canNavigateBack = true, navigateUp = navigateUp)
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(Dimens.PaddingMedium),
+        LazyColumn(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding), state = listState, contentPadding = PaddingValues(Dimens.PaddingMedium),
             verticalArrangement = Arrangement.spacedBy(Dimens.PaddingMedium)) {
-            item {
+            if (uiState.printError != null) item {
+                Text(stringResource(if (uiState.printError == PrintActionError.STORAGE) Res.string.print_storage_error else Res.string.print_changed),
+                    color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
+            }
+            items(uiState.attempts, key = { "attempt:${it.id}" }) { attempt ->
+                PrintAttemptCard(attempt, uiState.attemptTitles[attempt.id] ?: attempt.title, uiState.printBusy, uiState.attemptReviews[attempt.id],
+                    onTitleChange = { onPrintTitle(attempt.id, it) }, onSaveTitle = { onSavePrintTitle(attempt.id) },
+                    onStart = { onStartPrint(attempt.id, it) }, onCancel = { onCancelPrint(attempt.id, true) })
+            }
+            item(key = "match-inputs") {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
                     Text(stringResource(Res.string.match_job_explanation), style = MaterialTheme.typography.bodyMedium)
                     SpoolOutlinedTextField(value = uiState.gramsText, onValueChange = onGramsChange,
                         label = stringResource(Res.string.fit_check_grams_needed), leadingIcon = Icons.Outlined.Scale,
-                        modifier = Modifier.focusRequester(focus), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         isError = uiState.error == MatchInputError.GRAMS, supportingText = stringResource(Res.string.match_invalid_grams))
                     SpoolDropDownMenu(value = uiState.material, onValueChange = onMaterialChange,
                         label = stringResource(Res.string.label_material), leadingIcon = Icons.Outlined.Category,
@@ -112,7 +122,11 @@ fun FitCheckScreen(
                     if (results.isNotEmpty()) {
                         item { Text(stringResource(heading), style = MaterialTheme.typography.titleMedium) }
                         items(results, key = { it.spool.uuid }) { result ->
-                            MatchCard(result, uiState.gramsText, onSpoolClick)
+                            MatchCard(result, uiState.gramsText, uiState.printBusy, { roll, title ->
+                                focusManager.clearFocus()
+                                keyboard?.hide()
+                                onUseRoll(roll, title)
+                            }, onSpoolClick)
                         }
                     }
                 }
@@ -122,7 +136,7 @@ fun FitCheckScreen(
 }
 
 @Composable
-private fun MatchCard(result: FitCheckResult, jobGrams: String, onSpoolClick: (Int) -> Unit) {
+private fun MatchCard(result: FitCheckResult, jobGrams: String, busy: Boolean, onUseRoll: (FitCheckResult, String) -> Unit, onSpoolClick: (Int) -> Unit) {
     Card(onClick = { onSpoolClick(result.spool.id) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(Dimens.PaddingMedium), verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
@@ -152,7 +166,7 @@ private fun MatchCard(result: FitCheckResult, jobGrams: String, onSpoolClick: (I
                     Text(stringResource(Res.string.match_shortage, result.balance.shortageGrams ?: ""),
                         style = MaterialTheme.typography.bodyMedium)
                 } else {
-                    Text(stringResource(Res.string.match_calculation, result.spool.currentWeight.toString(),
+                    Text(stringResource(Res.string.match_calculation, result.availableGrams,
                         normalizedJob, result.balance.remainingGrams), style = MaterialTheme.typography.bodyMedium)
                 }
                 if (result.balance.status == MatchStockStatus.TIGHT) Text(
@@ -162,6 +176,11 @@ private fun MatchCard(result: FitCheckResult, jobGrams: String, onSpoolClick: (I
             val price = result.estimatedCost?.recordedPrice(result.spool.currencyCode, true)
                 ?: stringResource(Res.string.price_unknown)
             Text(stringResource(Res.string.fit_check_estimated_cost, price), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(Res.string.print_available, result.availableGrams), style = MaterialTheme.typography.bodySmall)
+            if (!result.needsVerification && result.balance.status != MatchStockStatus.SHORT) {
+                val title = stringResource(Res.string.print_default_title, result.spool.colorName, result.spool.material)
+                SpoolButton(text = stringResource(Res.string.print_use_roll), enabled = !busy, onClick = { onUseRoll(result, title) })
+            }
             Text(stringResource(Res.string.match_view_roll), style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary)
         }

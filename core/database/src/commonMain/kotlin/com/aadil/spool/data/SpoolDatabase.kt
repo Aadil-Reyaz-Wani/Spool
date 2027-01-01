@@ -7,6 +7,7 @@ import com.aadil.spool.data.entity.InventoryRecoveryVersion
 import com.aadil.spool.data.entity.InventoryRecoveryRestore
 import com.aadil.spool.data.dao.InventoryRecoveryDao
 import com.aadil.spool.data.entity.InventoryConflictResolution
+import com.aadil.spool.data.entity.PrintAttempt
 import androidx.room.AutoMigration
 import androidx.room.ConstructedBy
 import androidx.room.Database
@@ -23,8 +24,8 @@ import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.data.entity.UsageLog
 
 @Database(
-    entities = [Filament::class, UsageLog::class, PendingInventoryChange::class, InventorySyncState::class, InventoryUploadBatch::class, InventoryPullState::class, InventoryRemoteApply::class, InventoryConflictResolution::class, InventoryRecoveryVersion::class, InventoryRecoveryRestore::class, InventoryRecoveryRemoval::class],
-    version = 28,
+    entities = [PrintAttempt::class, Filament::class, UsageLog::class, PendingInventoryChange::class, InventorySyncState::class, InventoryUploadBatch::class, InventoryPullState::class, InventoryRemoteApply::class, InventoryConflictResolution::class, InventoryRecoveryVersion::class, InventoryRecoveryRestore::class, InventoryRecoveryRemoval::class],
+    version = 29,
     autoMigrations = [
         AutoMigration(from = 10, to = 11),
         AutoMigration(from = 11, to = 12, spec = SpoolDatabase.DeletePriceSpec::class),

@@ -37,7 +37,7 @@ class MigrationTest {
     private val driver = BundledSQLiteDriver()
 
     @Test fun everySupportedVersionPreservesInventoryAndReopenKeepsIdentities() = runBlocking {
-        for (version in 10..27) withDatabaseFile { path ->
+        for (version in 10..28) withDatabaseFile { path ->
             createLegacy(path, version, populated = true)
             val before = snapshot(path, version)
             val database = open(path)
@@ -66,7 +66,7 @@ class MigrationTest {
             }
             assertEquals(before, snapshot(path, version), "All pre-existing fields from version $version")
             driver.open(path).use {
-                assertEquals(listOf(listOf("28")), it.rows("PRAGMA user_version"))
+                assertEquals(listOf(listOf("29")), it.rows("PRAGMA user_version"))
                 assertTrue(it.rows("PRAGMA foreign_key_check").isEmpty())
                 assertEquals(listOf(listOf("ok")), it.rows("PRAGMA integrity_check"))
             }
@@ -520,6 +520,27 @@ class MigrationTest {
                     assertTrue(versions.single().single()!!.contains("cost_basis_amount"))
                 }
             } finally { db.close() }
+        }
+    }
+
+    @Test fun version28AddsOnlyLocalAttemptsWithoutChangingSavedInventoryQueueOrRecovery() = runBlocking {
+        withDatabaseFile { path ->
+            createLegacy(path,28,populated = true)
+            driver.open(path).use { c ->
+                c.execSQL("UPDATE filaments SET owner_id='account-a', currency_code='INR', price_known=1 WHERE id=7")
+                c.execSQL("UPDATE filaments SET weight_verification='saved-verification-bytes' WHERE id=7")
+            }
+            val before = snapshot(path,28)
+            val migrated = open(path)
+            try {
+                assertEquals(before,snapshot(path,28),"All pre-existing columns and queue payloads stay identical")
+                assertTrue(migrated.spoolDao().openPrintAttempts("account-a").first().isEmpty())
+                driver.open(path).use { c ->
+                    assertEquals(listOf(listOf("29")),c.rows("PRAGMA user_version"))
+                    assertTrue(c.rows("PRAGMA foreign_key_check").isEmpty())
+                    assertEquals(listOf(listOf("ok")),c.rows("PRAGMA integrity_check"))
+                }
+            } finally { migrated.close() }
         }
     }
 

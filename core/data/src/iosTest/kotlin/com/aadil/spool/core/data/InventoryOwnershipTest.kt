@@ -349,4 +349,29 @@ class InventoryOwnershipTest {
             assertEquals(1, stored("").size)
         }
     }
+    @Test fun printDraftsAndHoldsHideAcrossAccountsAndStaleRepositoriesCannotMutateThem() = runBlocking {
+        withDatabase {
+            val a = switch("account-a")
+            a.insertSpool(spool("Print roll").copy(weightVerification = com.aadil.spool.core.model.WeightVerification(
+                com.aadil.spool.core.model.RollKind.SINGLE, com.aadil.spool.core.model.WeightMeasurement(
+                    com.aadil.spool.core.model.WeightSource.NET, com.aadil.spool.core.model.WeightReason.CONFIRM,
+                    1, null, 900.0)).encode()))
+            val roll = a.getAllSpools().first().single()
+            assertTrue(a.createPrintDraft("draft",roll,"120","10","My print"))
+            val b = switch("account-b")
+            assertTrue(a.getPrintAttempts().first().isEmpty()); assertTrue(b.getPrintAttempts().first().isEmpty())
+            for (repo in listOf(a,b)) {
+                assertFalse(repo.renamePrintDraft("draft","Wrong"))
+                assertFalse(repo.startPrintTracking("draft","Wrong",true))
+                assertFalse(repo.cancelPrintAttempt("draft",true))
+                assertFalse(repo.createPrintDraft("other",roll,"120","10","Wrong"))
+            }
+            val returned = switch("account-a")
+            assertEquals("My print",returned.getPrintAttempts().first().single().title)
+            assertTrue(returned.startPrintTracking("draft","My print",false))
+            assertEquals(listOf("120"),dao.printHolds("account-a",roll.uuid))
+            assertEquals(roll,returned.getSpool(roll.id).first())
+        }
+    }
+
 }

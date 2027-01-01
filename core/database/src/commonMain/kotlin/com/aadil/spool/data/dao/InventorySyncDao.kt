@@ -31,6 +31,7 @@ interface InventorySyncDao {
         require(ownerId.isNotBlank())
         beginRemoteApply(InventoryRemoteApply(ownerId))
         try {
+            deleteAccountPrintAttempts(ownerId)
             deleteAccountSpools(ownerId)
             deleteAccountChanges(ownerId)
             deleteAccountSyncStates(ownerId)
@@ -42,6 +43,9 @@ interface InventorySyncDao {
             deleteAccountRecoveryRemovals(ownerId)
         } finally { endRemoteApply(ownerId) }
     }
+
+    @Query("DELETE FROM print_attempts WHERE ownerId = :ownerId")
+    suspend fun deleteAccountPrintAttempts(ownerId: String)
 
     @Query("DELETE FROM filaments WHERE owner_id = :ownerId")
     suspend fun deleteAccountSpools(ownerId: String)

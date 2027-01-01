@@ -6,6 +6,7 @@ import androidx.room.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
 import com.aadil.spool.core.data.sync.*
+import com.aadil.spool.core.data.repository.DefaultSpoolRepository
 import com.aadil.spool.core.data.repository.InventoryScope
 import com.aadil.spool.core.data.repository.InventorySession
 import com.aadil.spool.core.network.*
@@ -66,6 +67,8 @@ class AccountDeletionTest {
                     note = "Private notes", totalWeight = 1000.0, currentWeight = 900.0, price = 25.0))
                 val spool = dao.getOwnedSpools(owner).first().single()
                 dao.insertUsageLog(UsageLog(spoolId = spool.id, title = "Private print", gramsUsed = 10.0, timestamp = 1, isFailure = false, pricePerPrint = 1.0))
+                dao.insertPrintAttempt(PrintAttempt("attempt-$owner", owner, spool.id, spool.uuid, "Private draft", "120", "10",
+                    checkNotNull(spool.printSnapshot()), createdAt = 1))
                 if (owner.isBlank()) continue
                 val sync = db.inventorySyncDao()
                 sync.saveState(InventorySyncState(owner, spool.uuid, 1))
@@ -79,13 +82,13 @@ class AccountDeletionTest {
         }
         fun sql(query: String) { BundledSQLiteDriver().open(path).use { it.execSQL(query) } }
         fun count(table: String, owner: String): Long = BundledSQLiteDriver().open(path).use { c ->
-            c.prepare("SELECT count(*) FROM $table WHERE owner_id='$owner'").use { s -> s.step(); s.getLong(0) }
+            c.prepare("SELECT count(*) FROM $table WHERE ${if (table == "print_attempts") "ownerId" else "owner_id"}='$owner'").use { s -> s.step(); s.getLong(0) }
         }
         fun counts(owner: String) = tables.associateWith { count(it, owner) }
         suspend fun restart() { session.close(); session = newSession() }
         fun close() { session.close(); db.close() }
     }
-    private val tables = listOf("filaments", "pending_inventory_changes", "inventory_upload_batches", "inventory_sync_state",
+    private val tables = listOf("print_attempts", "filaments", "pending_inventory_changes", "inventory_upload_batches", "inventory_sync_state",
         "inventory_pull_state", "inventory_remote_apply", "inventory_conflict_resolutions", "inventory_recovery_versions",
         "inventory_recovery_restores", "inventory_recovery_removals")
     private suspend fun fixture(block: suspend Fixture.() -> Unit) {
@@ -120,6 +123,10 @@ class AccountDeletionTest {
             seed(); val old = ready(); val before = counts("a"); accounts.fail = true
             assertFails { session.deleteAccount(old) }
             assertEquals(before, counts("a")); assertEquals(setOf("a"), session.deletingOwners.value)
+            val blocked = DefaultSpoolRepository(dao, session, old)
+            assertFalse(blocked.renamePrintDraft("attempt-a", "Wrong"))
+            assertFalse(blocked.startPrintTracking("attempt-a", "Wrong", true))
+            assertFalse(blocked.cancelPrintAttempt("attempt-a", true))
             assertFalse(session.withScope(old, false) { error("Writes must be blocked") })
             restart(); val resumed = ready(); assertEquals(setOf("a"), session.deletingOwners.value)
             assertEquals(1, accounts.deletions); assertEquals(0, accounts.clearances)

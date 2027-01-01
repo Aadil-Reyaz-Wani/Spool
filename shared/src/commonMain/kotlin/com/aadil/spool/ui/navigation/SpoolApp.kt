@@ -461,7 +461,6 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                 val fitCheckState by fitCheckViewModel.uiState.collectAsStateWithLifecycle()
                 LaunchedEffect(key.gramsNeeded) { fitCheckViewModel.initialize(key.gramsNeeded) }
                 FitCheckScreen(
-                    gramsNeededInitial = key.gramsNeeded,
                     uiState = fitCheckState,
                     onGramsChange = fitCheckViewModel::updateGrams,
                     onReserveChange = fitCheckViewModel::updateReserve,
@@ -469,6 +468,11 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     onColorChange = fitCheckViewModel::updateColor,
                     onAddRoll = { backStack.add(Routes.SpoolEntry(id = 0)) },
                     onCheck = fitCheckViewModel::check,
+                    onUseRoll = fitCheckViewModel::useRoll,
+                    onPrintTitle = fitCheckViewModel::updatePrintTitle,
+                    onSavePrintTitle = fitCheckViewModel::savePrintTitle,
+                    onStartPrint = fitCheckViewModel::startPrint,
+                    onCancelPrint = fitCheckViewModel::cancelPrint,
                     navigateUp = safePopBackStack,
                     onSpoolClick = { id -> backStack.add(Routes.SpoolDetails(id = id)) }
                 )

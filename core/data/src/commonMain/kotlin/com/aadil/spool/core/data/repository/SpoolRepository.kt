@@ -1,5 +1,7 @@
 package com.aadil.spool.core.data.repository
 
+import com.aadil.spool.data.entity.PrintAttempt
+import kotlinx.coroutines.flow.flowOf
 import com.aadil.spool.core.data.analytics.UsageAnalytics
 import com.aadil.spool.core.data.analytics.UsageEvent
 import com.aadil.spool.data.dao.SpoolDao
@@ -10,6 +12,11 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 
 interface SpoolRepository {
+    fun getPrintAttempts(): Flow<List<PrintAttempt>> = flowOf(emptyList())
+    suspend fun createPrintDraft(id: String, expected: Filament, grams: String, reserve: String, title: String): Boolean = false
+    suspend fun renamePrintDraft(id: String, title: String): Boolean = false
+    suspend fun startPrintTracking(id: String, title: String, allowTight: Boolean): Boolean = false
+    suspend fun cancelPrintAttempt(id: String, confirmedUnused: Boolean): Boolean = false
     suspend fun withActiveInventory(block: suspend () -> Unit) { block() }
     fun getAllSpools(): Flow<List<Filament>>
     fun getAllSpoolsStream(): Flow<List<Filament>> = getAllSpools()
@@ -86,6 +93,20 @@ class DefaultSpoolRepository(
         inventorySession.withScope(inventoryScope, unavailable, block)
 
     private suspend fun write(block: suspend () -> Unit) { active(Unit, block) }
+
+    override fun getPrintAttempts(): Flow<List<PrintAttempt>> = visible(spoolDao.openPrintAttempts(ownerId), emptyList())
+    override suspend fun createPrintDraft(id: String, expected: Filament, grams: String, reserve: String, title: String): Boolean = active(false) {
+        spoolDao.createPrintDraft(ownerId, id, expected, grams, reserve, title, com.aadil.spool.core.model.currentTimeMillis())
+    }
+    override suspend fun renamePrintDraft(id: String, title: String): Boolean = active(false) {
+        title.isNotBlank() && title.length <= 160 && spoolDao.renamePrintDraft(ownerId, id, title.trim()) == 1
+    }
+    override suspend fun startPrintTracking(id: String, title: String, allowTight: Boolean): Boolean = active(false) {
+        spoolDao.startPrintTracking(ownerId, id, title, allowTight, com.aadil.spool.core.model.currentTimeMillis())
+    }
+    override suspend fun cancelPrintAttempt(id: String, confirmedUnused: Boolean): Boolean = active(false) {
+        spoolDao.cancelPrintAttempt(ownerId, id, confirmedUnused)
+    }
 
     override suspend fun withActiveInventory(block: suspend () -> Unit) = write(block)
 
