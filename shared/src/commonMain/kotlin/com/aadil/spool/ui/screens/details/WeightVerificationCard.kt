@@ -13,7 +13,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.aadil.spool.core.model.*
+import com.aadil.spool.core.model.RollKind
+import com.aadil.spool.core.model.SpoolLists
+import com.aadil.spool.core.model.WeightReason
+import com.aadil.spool.core.model.WeightSource
+import com.aadil.spool.core.model.decodeWeightVerification
 import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.feature.details.SpoolDetailsViewModel
 import com.aadil.spool.ui.common.ScaleWeightDialog
@@ -23,6 +27,7 @@ import com.aadil.spool.ui.components.SpoolHeadingText
 import com.aadil.spool.ui.components.SpoolOutlinedTextField
 import com.aadil.spool.ui.theme.Dimens
 import com.aadil.spool.utils.formatToInternationalStandard
+import com.aadil.spool.utils.toParseLocalizedDouble
 import com.aadil.spool.utils.toReadableDate
 import org.jetbrains.compose.resources.stringResource
 import spool.shared.generated.resources.*
