@@ -473,4 +473,20 @@
     <string name="print_storage_error">Could not confirm that the print was saved. Check your saved attempts before trying again.</string>
     <string name="print_available">Available on this device: %1$s g.</string>
     <string name="print_after_job">After this print: %1$s g available on this device.</string>
+    <string name="print_completed">Completed</string>
+    <string name="print_failed_partial">Failed or partially printed</string>
+    <string name="print_record_consumed">Filament was used. Record failed or partial print</string>
+    <string name="print_recent_outcomes">Recent outcomes on this device</string>
+    <string name="print_failed">Failed print</string>
+    <string name="print_actual_grams">Filament actually used (g)</string>
+    <string name="print_completed_explanation">Confirm the estimated usage or enter the actual amount. Saving releases this reservation and records usage once.</string>
+    <string name="print_failed_explanation">Enter all filament consumed, including purge and a partial print. Enter 0 if no filament was used. A retry is a new print.</string>
+    <string name="print_save_outcome">Save outcome</string>
+    <string name="print_actual_invalid">Use a positive weight for a completed print. Failed prints can use zero. Enter numbers only.</string>
+    <string name="print_outcome_conflict">The print could not be recorded. Check available stock and other reservations. If the roll was reweighed after starting, its reading may already include this usage. Your attempt is kept and no extra stock was deducted.</string>
+    <string name="print_recorded_cost">Recorded material cost: %1$s</string>
+    <string name="print_receipt_usage">Recorded usage: %1$s g</string>
+    <string name="print_zero_failure">No filament consumed. The hold was released without changing stock or adding a usage log. This receipt is saved on this device.</string>
+    <string name="print_receipt_history">Usage is saved in print history and syncs with inventory. This original receipt stays on this device. Later history edits do not resave this print.</string>
+    <string name="print_receipt_roll_unavailable">Roll no longer available.</string>
 </resources>

@@ -55,7 +55,12 @@ fun FitCheckScreen(
     onSavePrintTitle: (String) -> Unit,
     onStartPrint: (String, Boolean) -> Unit,
     onCancelPrint: (String, Boolean) -> Unit,
+    onBeginOutcome: (String, Boolean) -> Unit,
+    onActualGrams: (String) -> Unit,
+    onSaveOutcome: () -> Unit,
+    onDismissOutcome: () -> Unit,
     navigateUp: () -> Unit,
+    onReceiptClick: (String) -> Unit,
     onSpoolClick: (Int) -> Unit = {},
     onAddRoll: () -> Unit = {},
 ) {
@@ -74,10 +79,17 @@ fun FitCheckScreen(
                 Text(stringResource(if (uiState.printError == PrintActionError.STORAGE) Res.string.print_storage_error else Res.string.print_changed),
                     color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             }
-            items(uiState.attempts, key = { "attempt:${it.id}" }) { attempt ->
+            items(uiState.attempts.filterNot { it.isFinished }, key = { "attempt:${it.id}" }) { attempt ->
                 PrintAttemptCard(attempt, uiState.attemptTitles[attempt.id] ?: attempt.title, uiState.printBusy, uiState.attemptReviews[attempt.id],
                     onTitleChange = { onPrintTitle(attempt.id, it) }, onSaveTitle = { onSavePrintTitle(attempt.id) },
-                    onStart = { onStartPrint(attempt.id, it) }, onCancel = { onCancelPrint(attempt.id, true) })
+                    onStart = { onStartPrint(attempt.id, it) }, onCancel = { onCancelPrint(attempt.id, true) },
+                    onOutcome = { onBeginOutcome(attempt.id, it) })
+            }
+            if (uiState.attempts.any { it.isFinished }) item(key = "receipts-heading") {
+                Text(stringResource(Res.string.print_recent_outcomes), style = MaterialTheme.typography.titleMedium)
+            }
+            items(uiState.attempts.filter { it.isFinished }, key = { "receipt:${it.id}" }) { receipt ->
+                PrintReceiptCard(receipt, uiState.receiptRollIds.containsKey(receipt.id), onReceiptClick)
             }
             item(key = "match-inputs") {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
@@ -132,6 +144,10 @@ fun FitCheckScreen(
                 }
             }
         }
+    }
+    uiState.outcomeDraft?.let { draft ->
+        PrintOutcomeDialog(draft, uiState.attempts.firstOrNull { it.id == draft.attemptId }, uiState.printBusy,
+            uiState.printError, onActualGrams, onSaveOutcome, onDismissOutcome)
     }
 }
 

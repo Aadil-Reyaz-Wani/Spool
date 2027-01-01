@@ -150,6 +150,26 @@ class AccountRepositoryTest {
         } finally { connection.close() }
     }
 
+    @Test fun persistedIdentityStaysVisibleDuringSdkRestorationWithoutGrantingCloudAuthentication() = authTest {
+        val storage = MemorySessionManager()
+        val connection = SupabaseConnection(configuration, storage, setupAuthPlatform = false) {
+            MockEngine { throw IOException("Offline") }
+        }
+        try {
+            val auth = assertNotNull(connection.client).auth
+            auth.setSessionStatus(SessionStatus.NotAuthenticated())
+            // Model platform restoration: encrypted credentials exist before SDK auth status catches up.
+            storage.saveSession(session().copy(expiresAt = Clock.System.now() - 1.hours))
+            auth.setSessionStatus(SessionStatus.NotAuthenticated())
+            val state = withTimeout(5_000) { SupabaseAccountRepository(connection).sessions.first() }
+            assertEquals(user.toSpoolAccount(), state.account)
+            assertTrue(state.needsConnection)
+            assertNull(auth.currentSessionOrNull(), "Cached identity cannot authenticate cloud requests")
+            auth.clearSession()
+            assertEquals(AccountSession(),SupabaseAccountRepository(connection).sessions.first())
+        } finally { connection.close() }
+    }
+
     @Test
     fun revokedRefreshTokenClearsAccountWithoutChangingInventory() = authTest {
         val storage = MemorySessionManager(session().copy(expiresAt = Clock.System.now() - 1.hours))

@@ -13,6 +13,8 @@ import androidx.room.Update
 import com.aadil.spool.data.entity.PendingInventoryChange
 import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.data.entity.UsageLog
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 
@@ -86,6 +88,52 @@ interface SpoolDao {
         if (attempt.state != PrintAttempt.DRAFT && attempt.state != PrintAttempt.TRACKING) return false
         markPrintCancelled(ownerId, id)
         return true
+    }
+
+    @Query("""SELECT * FROM print_attempts WHERE ownerId = :ownerId AND
+        (state IN ('DRAFT','TRACKING') OR id IN (SELECT id FROM print_attempts WHERE ownerId = :ownerId
+        AND state IN ('COMPLETED','FAILED') ORDER BY finishedAt DESC, id LIMIT 20))
+        ORDER BY CASE WHEN state IN ('DRAFT','TRACKING') THEN 0 ELSE 1 END, createdAt DESC, id""")
+    fun visiblePrintAttempts(ownerId: String): Flow<List<PrintAttempt>>
+
+    @Update
+    suspend fun updatePrintAttempt(attempt: PrintAttempt)
+
+    @OptIn(ExperimentalUuidApi::class)
+    @Transaction
+    suspend fun finishPrintAttempt(ownerId: String, id: String, failed: Boolean, actualGrams: String, at: Long): PrintAttempt? {
+        val attempt = printAttempt(ownerId, id) ?: return null
+        // A receipt remains authoritative even if its history was later edited or deleted.
+        if (attempt.isFinished) return attempt
+        if (attempt.state != PrintAttempt.TRACKING || at < (attempt.startedAt ?: return null)) return null
+        val actual = parseMatchGrams(actualGrams, allowZero = failed) ?: return null
+        val used = actual.toDouble()
+        val snapshot = attempt.snapshot() ?: return null
+        val known = hasRecordedPrice(snapshot.price, snapshot.priceKnown)
+        val cost = if (known) materialCost(snapshot.price, snapshot.totalWeight, used) ?: return null else null
+        var usageUuid: String? = null
+        if (used > 0) {
+            val spool = ownedSpool(ownerId, attempt.spoolId) ?: return null
+            // A new physical checkpoint may already include this print. Never deduct it again silently.
+            if (spool.uuid != attempt.spoolUuid || spool.archivedAt != null ||
+                spool.material != snapshot.material || spool.weightVerification != snapshot.verification ||
+                decodeWeightVerification(spool.weightVerification)?.readyForMatch != true) return null
+            val otherHolds = openPrintAttempts(ownerId).first().filter {
+                it.id != id && it.spoolUuid == spool.uuid && it.state == PrintAttempt.TRACKING
+            }.map { it.grams }
+            val available = availablePrintGrams(spool.currentWeight, otherHolds) ?: return null
+            if (matchStockBalance(available, actual, "0")?.status != MatchStockStatus.FIT) return null
+            usageUuid = Uuid.random().toString()
+            insertUsageLog(UsageLog(spoolId = spool.id, title = attempt.title, gramsUsed = used, timestamp = at,
+                isFailure = failed, pricePerPrint = cost ?: 0.0, uuid = usageUuid, currencyCode = snapshot.currency,
+                priceKnown = known, costBasisAmount = if (known) snapshot.price.toString() else null,
+                costBasisGrams = if (known) snapshot.totalWeight.toString() else null))
+            deductUsageWeight(spool.id, used)
+        }
+        val receipt = attempt.copy(state = if (failed) PrintAttempt.FAILED else PrintAttempt.COMPLETED,
+            actualGrams = actual, actualCost = cost, finishedAt = at, usageUuid = usageUuid)
+        updatePrintAttempt(receipt)
+        return receipt
     }
 
     @Query("SELECT * FROM pending_inventory_changes WHERE owner_id = :ownerId AND acknowledged_at IS NULL ORDER BY id LIMIT :limit")

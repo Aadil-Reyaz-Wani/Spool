@@ -5,6 +5,7 @@ import androidx.sqlite.SQLiteConnection
 import androidx.sqlite.SQLiteException
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import androidx.sqlite.execSQL
+import com.aadil.spool.data.entity.PrintAttempt
 import com.aadil.spool.data.entity.Filament
 import com.aadil.spool.data.entity.UsageLog
 import kotlinx.cinterop.ExperimentalForeignApi
@@ -37,7 +38,7 @@ class MigrationTest {
     private val driver = BundledSQLiteDriver()
 
     @Test fun everySupportedVersionPreservesInventoryAndReopenKeepsIdentities() = runBlocking {
-        for (version in 10..28) withDatabaseFile { path ->
+        for (version in 10..29) withDatabaseFile { path ->
             createLegacy(path, version, populated = true)
             val before = snapshot(path, version)
             val database = open(path)
@@ -66,7 +67,7 @@ class MigrationTest {
             }
             assertEquals(before, snapshot(path, version), "All pre-existing fields from version $version")
             driver.open(path).use {
-                assertEquals(listOf(listOf("29")), it.rows("PRAGMA user_version"))
+                assertEquals(listOf(listOf("30")), it.rows("PRAGMA user_version"))
                 assertTrue(it.rows("PRAGMA foreign_key_check").isEmpty())
                 assertEquals(listOf(listOf("ok")), it.rows("PRAGMA integrity_check"))
             }
@@ -536,10 +537,31 @@ class MigrationTest {
                 assertEquals(before,snapshot(path,28),"All pre-existing columns and queue payloads stay identical")
                 assertTrue(migrated.spoolDao().openPrintAttempts("account-a").first().isEmpty())
                 driver.open(path).use { c ->
-                    assertEquals(listOf(listOf("29")),c.rows("PRAGMA user_version"))
+                    assertEquals(listOf(listOf("30")),c.rows("PRAGMA user_version"))
                     assertTrue(c.rows("PRAGMA foreign_key_check").isEmpty())
                     assertEquals(listOf(listOf("ok")),c.rows("PRAGMA integrity_check"))
                 }
+            } finally { migrated.close() }
+        }
+    }
+
+    @Test fun version29PreservesActiveHoldsCancelledReceiptsAndAllPreviousTables() = runBlocking {
+        withDatabaseFile { path ->
+            createLegacy(path,29,populated = true)
+            driver.open(path).use { c ->
+                c.execSQL("""INSERT INTO print_attempts VALUES ('active','',7,'00000000-0000-4000-8000-000000000007',
+                    'Saved print','120','10','{}','TRACKING',1,2)""")
+                c.execSQL("""INSERT INTO print_attempts VALUES ('cancelled','',19,'00000000-0000-4000-8000-000000000019',
+                    'Cancelled print','20','10','{}','CANCELLED',1,2)""")
+            }
+            val before = snapshot(path,29)
+            val migrated = open(path)
+            try {
+                assertEquals(before,snapshot(path,29))
+                val active = migrated.spoolDao().printAttempt("","active")!!
+                assertEquals(PrintAttempt.TRACKING,active.state)
+                assertNull(active.actualGrams);assertNull(active.actualCost);assertNull(active.finishedAt);assertNull(active.usageUuid)
+                assertEquals(listOf("120"),migrated.spoolDao().printHolds("",active.spoolUuid))
             } finally { migrated.close() }
         }
     }

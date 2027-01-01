@@ -14,6 +14,8 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
     val attempts = MutableStateFlow<List<PrintAttempt>>(emptyList())
     val logs = MutableStateFlow<List<UsageLog>>(emptyList())
     var writes = 0
+    var rejectOutcome = false
+    var outcomeCalls = 0
     var failSaving = false
     var saveGate: CompletableDeferred<Unit>? = null
 
@@ -40,6 +42,20 @@ internal class FakeSpoolRepository(initial: List<Filament> = emptyList()) : Spoo
         beforeWrite()
         attempts.value = attempts.value.map { if (it.id == id) it.copy(state = PrintAttempt.TRACKING,title = title,startedAt = 2) else it }
         return true
+    }
+    override suspend fun finishPrintAttempt(id: String, failed: Boolean, actualGrams: String): PrintAttempt? {
+        outcomeCalls++
+        val attempt = attempts.value.find { it.id == id } ?: return null
+        if (attempt.isFinished) return attempt
+        if (rejectOutcome) return null
+        beforeWrite()
+        val snapshot = attempt.snapshot()!!
+        val cost = if (com.aadil.spool.core.model.hasRecordedPrice(snapshot.price,snapshot.priceKnown))
+            com.aadil.spool.core.model.materialCost(snapshot.price,snapshot.totalWeight,actualGrams.replace(',','.').toDouble()) else null
+        val receipt = attempt.copy(state = if (failed) PrintAttempt.FAILED else PrintAttempt.COMPLETED,
+            actualGrams = actualGrams, actualCost = cost, finishedAt = 3)
+        attempts.value = attempts.value.map { if (it.id == id) receipt else it }
+        return receipt
     }
     override suspend fun cancelPrintAttempt(id: String, confirmedUnused: Boolean): Boolean {
         beforeWrite()

@@ -109,4 +109,97 @@ class PrintConfirmationTest {
         vm.useRoll(result,"Stale result");runCurrent();assertTrue(repo.attempts.value.isEmpty())
         assertEquals(0,repo.writes);assertEquals(listOf(spool),repo.spools.value)
     }
+    @Test fun completionDefaultsEstimateButFailureRequiresExplicitActualAndStateSurvivesRotation() = runTest {
+        val spool = roll();val repo = FakeSpoolRepository(listOf(spool));repo.attempts.value = listOf(attempt(spool))
+        val saved = SavedStateHandle();val vm = vm(repo,saved)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        runCurrent();vm.beginPrintOutcome("attempt",false);runCurrent()
+        assertEquals("120",vm.uiState.value.outcomeDraft!!.grams);assertTrue(vm.uiState.value.outcomeDraft!!.valid)
+        vm.updateActualGrams("130,5");runCurrent()
+        val restored = vm(repo,saved)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { restored.uiState.collect {} }
+        runCurrent();assertEquals("130,5",restored.uiState.value.outcomeDraft!!.grams)
+        restored.beginPrintOutcome("attempt",true);runCurrent()
+        assertEquals("",restored.uiState.value.outcomeDraft!!.grams);assertFalse(restored.uiState.value.outcomeDraft!!.valid)
+        restored.savePrintOutcome();runCurrent();assertEquals(0,repo.outcomeCalls)
+        restored.updateActualGrams("0");runCurrent();assertTrue(restored.uiState.value.outcomeDraft!!.valid)
+        restored.savePrintOutcome();runCurrent()
+        assertNull(restored.uiState.value.outcomeDraft);assertEquals(PrintAttempt.FAILED,repo.attempts.value.single().state)
+    }
+
+    @Test fun outcomeFailureKeepsInputsAndHoldAndRapidSaveOnlyCallsRepositoryOnce() = runTest {
+        val spool = roll();val repo = FakeSpoolRepository(listOf(spool));repo.attempts.value = listOf(attempt(spool))
+        val vm = vm(repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        runCurrent();vm.beginPrintOutcome("attempt",false);vm.updateActualGrams("15");runCurrent()
+        repo.rejectOutcome = true;vm.savePrintOutcome();runCurrent()
+        assertEquals("15",vm.uiState.value.outcomeDraft!!.grams);assertEquals(PrintActionError.CHANGED,vm.uiState.value.printError)
+        repo.rejectOutcome = false;repo.failSaving = true;vm.savePrintOutcome();runCurrent()
+        assertEquals("15",vm.uiState.value.outcomeDraft!!.grams);assertEquals(PrintActionError.STORAGE,vm.uiState.value.printError)
+        repo.failSaving = false;repo.saveGate = CompletableDeferred()
+        val before = repo.outcomeCalls
+        vm.savePrintOutcome();vm.savePrintOutcome();runCurrent()
+        assertEquals(before + 1,repo.outcomeCalls);assertTrue(vm.uiState.value.printBusy)
+        vm.dismissPrintOutcome();runCurrent();assertNotNull(vm.uiState.value.outcomeDraft)
+        repo.saveGate!!.complete(Unit);runCurrent()
+        assertNull(vm.uiState.value.outcomeDraft);assertTrue(repo.attempts.value.single().isFinished)
+        assertFalse(vm.uiState.value.printBusy)
+    }
+
+    @Test fun invalidActualsNeverReachRepositoryAndFinishedAttemptsCannotReopenOutcomeEditor() = runTest {
+        val spool = roll();val repo = FakeSpoolRepository(listOf(spool));repo.attempts.value = listOf(attempt(spool))
+        val vm = vm(repo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        runCurrent();vm.beginPrintOutcome("attempt",false);runCurrent()
+        for (input in listOf("0","-1","12..5","NaN","1e3")) {
+            vm.updateActualGrams(input);runCurrent();vm.savePrintOutcome();runCurrent()
+        }
+        assertEquals(0,repo.outcomeCalls)
+        vm.updateActualGrams("100");runCurrent();vm.savePrintOutcome();runCurrent()
+        vm.beginPrintOutcome("attempt",true);runCurrent();assertNull(vm.uiState.value.outcomeDraft)
+        assertEquals(1,repo.outcomeCalls)
+    }
+
+    @Test fun receiptNavigationTracksDeletionRestorationAndArchivingWithoutChangingReceipt() = runTest {
+        val spool = roll(); val receipt = attempt(spool, state = PrintAttempt.COMPLETED)
+        val repo = FakeSpoolRepository(listOf(spool)); repo.attempts.value = listOf(receipt)
+        val vm = vm(repo); val opened = mutableListOf<Int>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        runCurrent()
+        assertEquals(mapOf(receipt.id to spool.id), vm.uiState.value.receiptRollIds)
+        vm.openReceiptRoll(receipt.id, opened::add); runCurrent()
+        assertEquals(listOf(spool.id), opened)
+        repo.spools.value = listOf(spool.copy(archivedAt = 1)); runCurrent()
+        vm.openReceiptRoll(receipt.id, opened::add); runCurrent()
+        assertEquals(listOf(spool.id, spool.id), opened)
+        repo.spools.value = emptyList(); runCurrent()
+        assertTrue(vm.uiState.value.receiptRollIds.isEmpty())
+        vm.openReceiptRoll(receipt.id, opened::add); runCurrent()
+        assertEquals(2, opened.size)
+        repo.spools.value = listOf(spool.copy(id = 99)); runCurrent()
+        vm.openReceiptRoll(receipt.id, opened::add); runCurrent()
+        assertEquals(99, opened.last())
+        assertEquals(listOf(receipt), repo.attempts.value)
+        assertEquals(0, repo.writes)
+    }
+
+    @Test fun receiptNavigationRejectsReusedIdsOtherOwnersAndStaleInventoryAtTap() = runTest {
+        val spool = roll(); val receipt = attempt(spool, state = PrintAttempt.FAILED)
+        val repo = FakeSpoolRepository(listOf(spool)); repo.attempts.value = listOf(receipt)
+        val vm = vm(repo); val opened = mutableListOf<Int>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
+        runCurrent()
+        // Change the source without waiting for combined UI state to update.
+        repo.spools.value = emptyList()
+        vm.openReceiptRoll(receipt.id, opened::add); runCurrent()
+        assertTrue(opened.isEmpty())
+        for (replacement in listOf(spool.copy(uuid = "another-roll"), spool.copy(ownerId = "b"))) {
+            repo.spools.value = listOf(replacement); runCurrent()
+            assertTrue(vm.uiState.value.receiptRollIds.isEmpty())
+            vm.openReceiptRoll(receipt.id, opened::add); runCurrent()
+        }
+        assertTrue(opened.isEmpty())
+        assertEquals(listOf(receipt), repo.attempts.value)
+    }
+
 }

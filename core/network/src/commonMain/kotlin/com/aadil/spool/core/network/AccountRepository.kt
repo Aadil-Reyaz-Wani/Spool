@@ -88,8 +88,12 @@ internal class SupabaseAccountRepository(
                     AccountSession(cached)
                 }
                 is SessionStatus.NotAuthenticated -> {
-                    cached = null
-                    AccountSession()
+                    // Platform restoration can lag the durable session. Never replace its owned
+                    // local inventory with guest mode while credentials still exist on this device.
+                    // Revocation and explicit sign-out remove storage; cloud requests still require
+                    // the SDK's current authenticated session, not this display/local identity.
+                    cached = auth.sessionManager.loadSession()?.user?.toSpoolAccount()
+                    AccountSession(cached, needsConnection = cached != null)
                 }
                 is SessionStatus.Initializing -> AccountSession(cached, initializing = cached == null, needsConnection = cached != null)
                 is SessionStatus.RefreshFailure -> AccountSession(cached, needsConnection = true)

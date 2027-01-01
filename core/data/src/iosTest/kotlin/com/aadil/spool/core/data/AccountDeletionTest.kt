@@ -68,7 +68,7 @@ class AccountDeletionTest {
                 val spool = dao.getOwnedSpools(owner).first().single()
                 dao.insertUsageLog(UsageLog(spoolId = spool.id, title = "Private print", gramsUsed = 10.0, timestamp = 1, isFailure = false, pricePerPrint = 1.0))
                 dao.insertPrintAttempt(PrintAttempt("attempt-$owner", owner, spool.id, spool.uuid, "Private draft", "120", "10",
-                    checkNotNull(spool.printSnapshot()), createdAt = 1))
+                    checkNotNull(spool.printSnapshot()), state = PrintAttempt.TRACKING, createdAt = 1, startedAt = 1))
                 if (owner.isBlank()) continue
                 val sync = db.inventorySyncDao()
                 sync.saveState(InventorySyncState(owner, spool.uuid, 1))
@@ -127,6 +127,7 @@ class AccountDeletionTest {
             assertFalse(blocked.renamePrintDraft("attempt-a", "Wrong"))
             assertFalse(blocked.startPrintTracking("attempt-a", "Wrong", true))
             assertFalse(blocked.cancelPrintAttempt("attempt-a", true))
+            assertNull(blocked.finishPrintAttempt("attempt-a", true, "0"))
             assertFalse(session.withScope(old, false) { error("Writes must be blocked") })
             restart(); val resumed = ready(); assertEquals(setOf("a"), session.deletingOwners.value)
             assertEquals(1, accounts.deletions); assertEquals(0, accounts.clearances)

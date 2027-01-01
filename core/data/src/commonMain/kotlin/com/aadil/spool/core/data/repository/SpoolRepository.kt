@@ -16,6 +16,7 @@ interface SpoolRepository {
     suspend fun createPrintDraft(id: String, expected: Filament, grams: String, reserve: String, title: String): Boolean = false
     suspend fun renamePrintDraft(id: String, title: String): Boolean = false
     suspend fun startPrintTracking(id: String, title: String, allowTight: Boolean): Boolean = false
+    suspend fun finishPrintAttempt(id: String, failed: Boolean, actualGrams: String): PrintAttempt? = null
     suspend fun cancelPrintAttempt(id: String, confirmedUnused: Boolean): Boolean = false
     suspend fun withActiveInventory(block: suspend () -> Unit) { block() }
     fun getAllSpools(): Flow<List<Filament>>
@@ -94,7 +95,7 @@ class DefaultSpoolRepository(
 
     private suspend fun write(block: suspend () -> Unit) { active(Unit, block) }
 
-    override fun getPrintAttempts(): Flow<List<PrintAttempt>> = visible(spoolDao.openPrintAttempts(ownerId), emptyList())
+    override fun getPrintAttempts(): Flow<List<PrintAttempt>> = visible(spoolDao.visiblePrintAttempts(ownerId), emptyList())
     override suspend fun createPrintDraft(id: String, expected: Filament, grams: String, reserve: String, title: String): Boolean = active(false) {
         spoolDao.createPrintDraft(ownerId, id, expected, grams, reserve, title, com.aadil.spool.core.model.currentTimeMillis())
     }
@@ -103,6 +104,9 @@ class DefaultSpoolRepository(
     }
     override suspend fun startPrintTracking(id: String, title: String, allowTight: Boolean): Boolean = active(false) {
         spoolDao.startPrintTracking(ownerId, id, title, allowTight, com.aadil.spool.core.model.currentTimeMillis())
+    }
+    override suspend fun finishPrintAttempt(id: String, failed: Boolean, actualGrams: String): PrintAttempt? = active(null) {
+        spoolDao.finishPrintAttempt(ownerId, id, failed, actualGrams, com.aadil.spool.core.model.currentTimeMillis())
     }
     override suspend fun cancelPrintAttempt(id: String, confirmedUnused: Boolean): Boolean = active(false) {
         spoolDao.cancelPrintAttempt(ownerId, id, confirmedUnused)

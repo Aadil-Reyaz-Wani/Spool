@@ -27,7 +27,7 @@ import spool.shared.generated.resources.*
 internal fun PrintAttemptCard(
     attempt: PrintAttempt, title: String, busy: Boolean, review: PrintAttemptReview?,
     onTitleChange: (String) -> Unit, onSaveTitle: () -> Unit,
-    onStart: (Boolean) -> Unit, onCancel: () -> Unit,
+    onStart: (Boolean) -> Unit, onCancel: () -> Unit, onOutcome: (Boolean) -> Unit,
 ) {
     var tightAcknowledged by rememberSaveable(attempt.id) { mutableStateOf(false) }
     var cancelling by rememberSaveable(attempt.id) { mutableStateOf(false) }
@@ -73,6 +73,8 @@ internal fun PrintAttemptCard(
             } else {
                 Text(attempt.title, style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(Res.string.print_held, attempt.grams), style = MaterialTheme.typography.bodyMedium)
+                SpoolButton(text = stringResource(Res.string.print_completed), enabled = !busy, onClick = { onOutcome(false) })
+                TextButton(onClick = { onOutcome(true) }, enabled = !busy) { Text(stringResource(Res.string.print_failed_partial)) }
             }
             TextButton(onClick = { cancelling = true }, enabled = !busy) {
                 Text(stringResource(Res.string.print_cancel_unused))
@@ -84,6 +86,9 @@ internal fun PrintAttemptCard(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
                 Text(stringResource(Res.string.print_cancel_unused), style = MaterialTheme.typography.titleMedium)
                 Text(stringResource(Res.string.print_cancel_explanation), style = MaterialTheme.typography.bodyMedium)
+                if (attempt.state == PrintAttempt.TRACKING) TextButton(onClick = { cancelling = false; onOutcome(true) }, enabled = !busy) {
+                    Text(stringResource(Res.string.print_record_consumed))
+                }
             }
         }, confirmButton = {
             TextButton(onClick = { cancelling = false; onCancel() }, enabled = !busy) {

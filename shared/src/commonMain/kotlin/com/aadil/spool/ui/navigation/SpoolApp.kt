@@ -473,6 +473,13 @@ fun MySpoolApp(modifier: Modifier = Modifier, initialSpoolId: Int? = null) {
                     onSavePrintTitle = fitCheckViewModel::savePrintTitle,
                     onStartPrint = fitCheckViewModel::startPrint,
                     onCancelPrint = fitCheckViewModel::cancelPrint,
+                    onBeginOutcome = fitCheckViewModel::beginPrintOutcome,
+                    onActualGrams = fitCheckViewModel::updateActualGrams,
+                    onSaveOutcome = fitCheckViewModel::savePrintOutcome,
+                    onDismissOutcome = fitCheckViewModel::dismissPrintOutcome,
+                    onReceiptClick = { receiptId ->
+                        fitCheckViewModel.openReceiptRoll(receiptId) { id -> backStack.add(Routes.SpoolDetails(id = id)) }
+                    },
                     navigateUp = safePopBackStack,
                     onSpoolClick = { id -> backStack.add(Routes.SpoolDetails(id = id)) }
                 )

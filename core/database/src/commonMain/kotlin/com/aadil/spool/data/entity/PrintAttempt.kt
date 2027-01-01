@@ -20,12 +20,19 @@ data class PrintAttempt(
     val state: String = DRAFT,
     val createdAt: Long,
     val startedAt: Long? = null,
+    val actualGrams: String? = null,
+    val actualCost: Double? = null,
+    val finishedAt: Long? = null,
+    val usageUuid: String? = null,
 ) {
+    val isFinished: Boolean get() = state == COMPLETED || state == FAILED
     fun snapshot(): PrintRollSnapshot? = decodePrintRollSnapshot(spoolSnapshot)
     companion object {
         const val DRAFT = "DRAFT"
         const val TRACKING = "TRACKING"
         const val CANCELLED = "CANCELLED"
+        const val COMPLETED = "COMPLETED"
+        const val FAILED = "FAILED"
     }
 }
 

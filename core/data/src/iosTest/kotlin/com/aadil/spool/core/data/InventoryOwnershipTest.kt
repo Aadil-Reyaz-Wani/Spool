@@ -364,6 +364,7 @@ class InventoryOwnershipTest {
                 assertFalse(repo.renamePrintDraft("draft","Wrong"))
                 assertFalse(repo.startPrintTracking("draft","Wrong",true))
                 assertFalse(repo.cancelPrintAttempt("draft",true))
+                assertNull(repo.finishPrintAttempt("draft",false,"120"))
                 assertFalse(repo.createPrintDraft("other",roll,"120","10","Wrong"))
             }
             val returned = switch("account-a")
@@ -371,6 +372,16 @@ class InventoryOwnershipTest {
             assertTrue(returned.startPrintTracking("draft","My print",false))
             assertEquals(listOf("120"),dao.printHolds("account-a",roll.uuid))
             assertEquals(roll,returned.getSpool(roll.id).first())
+            val switched = switch("account-b")
+            assertNull(returned.finishPrintAttempt("draft",true,"0"))
+            assertNull(switched.finishPrintAttempt("draft",true,"0"))
+            assertEquals(com.aadil.spool.data.entity.PrintAttempt.TRACKING,dao.printAttempt("account-a","draft")!!.state)
+            val resumed = switch("account-a")
+            val receipt = assertNotNull(resumed.finishPrintAttempt("draft",false,"120"))
+            assertTrue(receipt.isFinished)
+            switch("account-b")
+            assertTrue(resumed.getPrintAttempts().first().isEmpty())
+            assertEquals(receipt,switch("account-a").getPrintAttempts().first().single())
         }
     }
 
