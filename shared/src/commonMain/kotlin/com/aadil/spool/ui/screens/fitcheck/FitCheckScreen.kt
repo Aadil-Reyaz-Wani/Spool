@@ -1,177 +1,119 @@
 package com.aadil.spool.ui.screens.fitcheck
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Category
 import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Scale
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import com.aadil.spool.utils.recordedPrice
-import com.aadil.spool.utils.formatToInternationalStandard
-import spool.shared.generated.resources.fit_check_remaining
+import com.aadil.spool.core.model.MatchStockStatus
 import com.aadil.spool.feature.dashboard.FitCheckResult
 import com.aadil.spool.feature.dashboard.FitCheckUiState
+import com.aadil.spool.feature.dashboard.MatchInputError
 import com.aadil.spool.ui.common.SpoolAppBar
 import com.aadil.spool.ui.components.SpoolButton
+import com.aadil.spool.ui.components.SpoolDropDownMenu
 import com.aadil.spool.ui.components.SpoolOutlinedTextField
+import com.aadil.spool.ui.components.SpoolTag
 import com.aadil.spool.ui.theme.Dimens
+import com.aadil.spool.utils.recordedPrice
+import com.aadil.spool.utils.formatToInternationalStandard
 import org.jetbrains.compose.resources.stringResource
-import spool.shared.generated.resources.weight_match_needs_check
-import spool.shared.generated.resources.weight_match_explanation
-import spool.shared.generated.resources.Res
-import spool.shared.generated.resources.fit_check
-import spool.shared.generated.resources.fit_check_check
-import spool.shared.generated.resources.fit_check_closest
-import spool.shared.generated.resources.price_unknown
-import spool.shared.generated.resources.fit_check_estimated_cost
-import spool.shared.generated.resources.fit_check_grams_needed
-import spool.shared.generated.resources.fit_check_na
-import spool.shared.generated.resources.fit_check_no_match
-import spool.shared.generated.resources.fit_check_results
-import spool.shared.generated.resources.fit_check_subtitle
+import spool.shared.generated.resources.*
 
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FitCheckScreen(
-    selectedCurrency: String,
     gramsNeededInitial: Double = 0.0,
     uiState: FitCheckUiState,
     onGramsChange: (String) -> Unit,
+    onReserveChange: (String) -> Unit,
+    onMaterialChange: (String) -> Unit,
+    onColorChange: (String) -> Unit,
     onCheck: () -> Unit,
     navigateUp: () -> Unit,
     onSpoolClick: (Int) -> Unit = {},
+    onAddRoll: () -> Unit = {},
 ) {
     var hasAutoFocused by rememberSaveable { mutableStateOf(false) }
-    val keyboardController = LocalSoftwareKeyboardController.current
-    val focusRequester = remember { FocusRequester() }
-
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         if (gramsNeededInitial == 0.0 && !hasAutoFocused) {
             hasAutoFocused = true
-            focusRequester.requestFocus()
-            keyboardController?.show()
-        } else if (gramsNeededInitial > 0.0) {
-            hasAutoFocused = true
+            focus.requestFocus()
         }
     }
-
-    Scaffold(
-        topBar = {
-            SpoolAppBar(
-                title = stringResource(Res.string.fit_check),
-                canNavigateBack = true,
-                navigateUp = navigateUp,
-            )
-        }
-    ) { paddingValues ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues),
-            contentPadding = PaddingValues(Dimens.PaddingMedium),
-            verticalArrangement = Arrangement.spacedBy(Dimens.PaddingMedium)
-        ) {
+    Scaffold(topBar = {
+        SpoolAppBar(title = stringResource(Res.string.match_find_spool), canNavigateBack = true, navigateUp = navigateUp)
+    }) { padding ->
+        LazyColumn(Modifier.fillMaxSize().padding(padding), contentPadding = PaddingValues(Dimens.PaddingMedium),
+            verticalArrangement = Arrangement.spacedBy(Dimens.PaddingMedium)) {
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
-                    Text(
-                        text = stringResource(Res.string.fit_check_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        SpoolOutlinedTextField(
-                            value = uiState.gramsText,
-                            onValueChange = onGramsChange,
-                            label = stringResource(Res.string.fit_check_grams_needed),
-                            placeholder = stringResource(Res.string.fit_check_grams_needed),
-                            modifier = Modifier.weight(1f).focusRequester(focusRequester),
-                            leadingIcon = Icons.Outlined.Scale,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal)
-                        )
+                    Text(stringResource(Res.string.match_job_explanation), style = MaterialTheme.typography.bodyMedium)
+                    SpoolOutlinedTextField(value = uiState.gramsText, onValueChange = onGramsChange,
+                        label = stringResource(Res.string.fit_check_grams_needed), leadingIcon = Icons.Outlined.Scale,
+                        modifier = Modifier.focusRequester(focus), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = uiState.error == MatchInputError.GRAMS, supportingText = stringResource(Res.string.match_invalid_grams))
+                    SpoolDropDownMenu(value = uiState.material, onValueChange = onMaterialChange,
+                        label = stringResource(Res.string.label_material), leadingIcon = Icons.Outlined.Category,
+                        options = uiState.materials, isError = uiState.error == MatchInputError.MATERIAL,
+                        supportingText = stringResource(Res.string.match_choose_material))
+                    if (uiState.colors.isNotEmpty()) SpoolDropDownMenu(value = uiState.color, onValueChange = onColorChange,
+                        label = stringResource(Res.string.match_optional_color), placeholder = stringResource(Res.string.match_any_color),
+                        leadingIcon = Icons.Outlined.Palette, options = uiState.colors)
+                    if (uiState.color.isNotBlank()) TextButton(onClick = { onColorChange("") }) {
+                        Text(stringResource(Res.string.match_clear_color, uiState.color))
                     }
-                    SpoolButton(
-                        text = stringResource(Res.string.fit_check_check),
-                        icon = Icons.Outlined.Search,
-                        onClick = {
-                            keyboardController?.hide()
-                            onCheck()
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
+                    SpoolOutlinedTextField(value = uiState.reserveText, onValueChange = onReserveChange,
+                        label = stringResource(Res.string.match_reserve), leadingIcon = Icons.Outlined.Shield,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        isError = uiState.error == MatchInputError.RESERVE, supportingText = stringResource(Res.string.match_invalid_reserve))
+                    Text(stringResource(Res.string.match_reserve_explanation), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    SpoolButton(text = stringResource(Res.string.match_find_spool), icon = Icons.Outlined.Search,
+                        onClick = { keyboard?.hide(); onCheck() })
                 }
             }
-
-            if (uiState.checkedGrams > 0.0) {
-                val fitsList = uiState.results.filter { it.fits }
-                val noFits = uiState.results.filter { !it.fits && !it.needsVerification }
-                val uncertain = uiState.results.filter { it.needsVerification }
-                if (fitsList.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(Res.string.fit_check_results),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    items(fitsList) { result ->
-                        FitCheckCard(selectedCurrency = selectedCurrency, result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
-                    }
+            if (uiState.checked && uiState.error == null) {
+                if (uiState.results.isEmpty()) item {
+                    Text(stringResource(Res.string.match_no_candidates), style = MaterialTheme.typography.bodyMedium)
+                    SpoolButton(text = stringResource(Res.string.match_add_roll), icon = Icons.Outlined.Add, onClick = onAddRoll)
                 }
-                if (uncertain.isNotEmpty()) {
-                    item { Text(stringResource(Res.string.weight_match_needs_check), style = MaterialTheme.typography.titleMedium) }
-                    items(uncertain) { result ->
-                        FitCheckCard(selectedCurrency = selectedCurrency, result = result,
-                            gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
-                    }
-                }
-                if (noFits.isNotEmpty()) {
-                    item {
-                        Text(
-                            text = if (fitsList.isEmpty()) stringResource(Res.string.fit_check_no_match) else stringResource(Res.string.fit_check_closest),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    items(noFits.take(5)) { result ->
-                        FitCheckCard(selectedCurrency = selectedCurrency, result = result, gramsText = uiState.checkedGrams.toString(), onSpoolClick = onSpoolClick)
+                val groups = listOf(
+                    Res.string.match_recommended to uiState.results.filter { it.recommended },
+                    Res.string.match_alternatives to uiState.results.filter { it.fits && !it.recommended },
+                    Res.string.match_tight to uiState.results.filter { !it.needsVerification && it.balance.status == MatchStockStatus.TIGHT },
+                    Res.string.match_short to uiState.results.filter { !it.needsVerification && it.balance.status == MatchStockStatus.SHORT },
+                    Res.string.weight_match_needs_check to uiState.results.filter { it.needsVerification },
+                )
+                groups.forEach { (heading, results) ->
+                    if (results.isNotEmpty()) {
+                        item { Text(stringResource(heading), style = MaterialTheme.typography.titleMedium) }
+                        items(results, key = { it.spool.uuid }) { result ->
+                            MatchCard(result, uiState.gramsText, onSpoolClick)
+                        }
                     }
                 }
             }
@@ -180,70 +122,48 @@ fun FitCheckScreen(
 }
 
 @Composable
-private fun FitCheckCard(
-    selectedCurrency: String,
-    result: FitCheckResult,
-    gramsText: String,
-    onSpoolClick: (Int) -> Unit,
-) {
-    val needed = gramsText.toDoubleOrNull() ?: 0.0
-    Card(
-        onClick = { onSpoolClick(result.spool.id) },
-        modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
-    ) {
-        Column(
-            modifier = Modifier.padding(Dimens.PaddingMedium),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${result.spool.brand} • ${result.spool.material}",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        text = stringResource(Res.string.fit_check_remaining, result.spool.currentWeight.formatToInternationalStandard()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Icon(
-                        imageVector = Icons.Outlined.ChevronRight,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+private fun MatchCard(result: FitCheckResult, jobGrams: String, onSpoolClick: (Int) -> Unit) {
+    Card(onClick = { onSpoolClick(result.spool.id) }, modifier = Modifier.fillMaxWidth(), shape = MaterialTheme.shapes.medium,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+        Column(Modifier.padding(Dimens.PaddingMedium), verticalArrangement = Arrangement.spacedBy(Dimens.PaddingSmall)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(stringResource(Res.string.match_roll_title, result.spool.brand, result.spool.material),
+                        style = MaterialTheme.typography.titleSmall)
+                    Text(result.spool.colorName, style = MaterialTheme.typography.bodyMedium)
                 }
+                Icon(Icons.Outlined.ChevronRight, contentDescription = stringResource(Res.string.match_view_roll))
             }
-            Text(
-                text = result.spool.colorName,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            if (result.needsVerification) Text(stringResource(Res.string.weight_match_explanation),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            val cost = if (com.aadil.spool.core.model.hasRecordedPrice(result.spool.price, result.spool.priceKnown) && needed > 0.0)
-                com.aadil.spool.core.model.materialCost(result.spool.price, result.spool.totalWeight, needed) else null
-            if (cost != null) {
-                Text(
-                    text = stringResource(Res.string.fit_check_estimated_cost, cost.recordedPrice(result.spool.currencyCode, true)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            } else if (needed > 0.0) {
-                Text(
-                    text = stringResource(Res.string.fit_check_estimated_cost, stringResource(Res.string.price_unknown)),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            Text(stringResource(Res.string.match_roll_label, result.rollLabel), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (result.needsVerification) {
+                SpoolTag(text = stringResource(Res.string.weight_match_needs_check))
+                Text(stringResource(Res.string.weight_match_explanation), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(Res.string.fit_check_remaining, result.spool.currentWeight.formatToInternationalStandard()),
+                    style = MaterialTheme.typography.bodySmall)
+            } else {
+                SpoolTag(text = stringResource(when (result.balance.status) {
+                    MatchStockStatus.FIT -> Res.string.match_fits
+                    MatchStockStatus.TIGHT -> Res.string.match_tight
+                    MatchStockStatus.SHORT -> Res.string.match_short
+                }))
+                val normalizedJob = com.aadil.spool.core.model.parseMatchGrams(jobGrams) ?: jobGrams
+                if (result.balance.status == MatchStockStatus.SHORT) {
+                    Text(stringResource(Res.string.match_shortage, result.balance.shortageGrams ?: ""),
+                        style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    Text(stringResource(Res.string.match_calculation, result.spool.currentWeight.toString(),
+                        normalizedJob, result.balance.remainingGrams), style = MaterialTheme.typography.bodyMedium)
+                }
+                if (result.balance.status == MatchStockStatus.TIGHT) Text(
+                    stringResource(Res.string.match_tight_warning, result.balance.reserveGapGrams ?: ""),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
             }
+            val price = result.estimatedCost?.recordedPrice(result.spool.currencyCode, true)
+                ?: stringResource(Res.string.price_unknown)
+            Text(stringResource(Res.string.fit_check_estimated_cost, price), style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(Res.string.match_view_roll), style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary)
         }
     }
 }

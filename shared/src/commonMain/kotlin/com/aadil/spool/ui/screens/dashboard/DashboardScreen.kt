@@ -391,7 +391,7 @@ fun DropdownMenuWithDetails(
             onClick = onAccountClick
         )
         DropdownMenuItem(
-            text = { Text(stringResource(Res.string.fit_check)) },
+            text = { Text(stringResource(Res.string.match_find_spool)) },
             trailingIcon = { Icon(Icons.Outlined.Balance, contentDescription = null) },
             onClick = {
                 onDismissRequest()

@@ -431,4 +431,28 @@
     <string name="weight_reason_corrected">Manual stock correction</string>
     <string name="weight_reason_weighed">Roll weighed</string>
     <string name="weight_reason_dried">Weight recorded after drying</string>
+
+    <string name="match_find_spool">Find my spool</string>
+    <string name="match_job_explanation">Enter your slicer total, including supports and purge. Check one print on one physical roll.</string>
+    <string name="match_reserve">Keep on the roll (g)</string>
+    <string name="match_reserve_explanation">The reserve stays on the roll after printing. It is not added to the material cost. Checking does not change inventory or control a printer.</string>
+    <string name="match_optional_color">Colour (optional)</string>
+    <string name="match_any_color">Any colour</string>
+    <string name="match_clear_color">Use any colour (currently %1$s)</string>
+    <string name="match_invalid_grams">Enter a positive weight, for example 12.5 or 12,5. Use numbers only.</string>
+    <string name="match_invalid_reserve">Enter a reserve of zero or more grams. Use numbers only.</string>
+    <string name="match_choose_material">Select the material required for this print.</string>
+    <string name="match_no_candidates">No active roll matches this material and colour. Change the colour filter or add an individual roll.</string>
+    <string name="match_add_roll">Add a roll</string>
+    <string name="match_recommended">Recommended roll</string>
+    <string name="match_alternatives">Other rolls that fit</string>
+    <string name="match_fits">Fits with reserve</string>
+    <string name="match_tight">Tight on reserve</string>
+    <string name="match_short">Not enough filament</string>
+    <string name="match_roll_title">%1$s · %2$s</string>
+    <string name="match_roll_label">Roll %1$s</string>
+    <string name="match_calculation">Available %1$s g, job %2$s g. Remaining %3$s g.</string>
+    <string name="match_shortage">%1$s g short before reserve.</string>
+    <string name="match_tight_warning">%1$s g below your reserve. Open this roll and check its weight before deciding to use it.</string>
+    <string name="match_view_roll">View roll details</string>
 </resources>

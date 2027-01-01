@@ -235,6 +235,8 @@ class ExistingAppAuditTest {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { dashboard.uiState.collect {} }
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { fit.uiState.collect {} }
         fit.initialize(100.0)
+        fit.updateMaterial("PLA")
+        fit.check()
         advanceUntilIdle()
         assertEquals(listOf(active),dashboard.uiState.value.spools)
         assertEquals(listOf(active),fit.uiState.value.results.map { it.spool })

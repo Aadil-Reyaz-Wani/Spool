@@ -52,6 +52,7 @@ class InventoryRegressionTest {
         val vm = keep(FitCheckViewModel(repo, saved))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         vm.initialize(0.0)
+        vm.updateMaterial("PLA")
         vm.updateGrams("500")
         vm.check()
         runCurrent()
@@ -72,17 +73,22 @@ class InventoryRegressionTest {
         assertEquals(-100.0, recreated.uiState.value.results.single().excess)
     }
 
-    @Test fun fitCheckUsesSubmittedWeightUntilNextCheck() = runTest {
+    @Test fun fitCheckClearsOldResultWhenInputsChange() = runTest {
         val vm = keep(FitCheckViewModel(FakeSpoolRepository(listOf(testSpool().copy(weightVerification = com.aadil.spool.core.model.WeightVerification(
             com.aadil.spool.core.model.RollKind.SINGLE, com.aadil.spool.core.model.WeightMeasurement(
                 com.aadil.spool.core.model.WeightSource.NET, com.aadil.spool.core.model.WeightReason.CONFIRM,
                 123, null, 1000.0)).encode()))), SavedStateHandle()))
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
         vm.initialize(1000.0)
+        vm.updateMaterial("PLA")
+        vm.updateReserve("0")
+        vm.check()
+        runCurrent()
+        assertTrue(vm.uiState.value.results.single().fits)
         vm.updateGrams("2000")
         runCurrent()
-        assertEquals(1000.0, vm.uiState.value.checkedGrams)
-        assertTrue(vm.uiState.value.results.single().fits)
+        assertEquals(0.0, vm.uiState.value.checkedGrams)
+        assertTrue(vm.uiState.value.results.isEmpty())
         vm.check()
         runCurrent()
         assertFalse(vm.uiState.value.results.single().fits)

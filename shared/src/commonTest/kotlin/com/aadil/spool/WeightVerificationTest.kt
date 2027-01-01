@@ -102,7 +102,7 @@ class WeightVerificationTest {
         val repo = FakeSpoolRepository(rows); val vm = FitCheckViewModel(repo, SavedStateHandle())
         store.put("fit", vm)
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.uiState.collect {} }
-        vm.updateGrams("140"); vm.check(); runCurrent()
+        vm.updateMaterial("PLA"); vm.updateGrams("140"); vm.check(); runCurrent()
         assertEquals(listOf(1), vm.uiState.value.results.filter { it.fits }.map { it.spool.id })
         assertEquals(setOf(2,3,4), vm.uiState.value.results.filter { it.needsVerification }.map { it.spool.id }.toSet())
         assertEquals(4, vm.uiState.value.results.size)
